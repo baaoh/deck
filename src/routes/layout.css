@@ -171,6 +171,14 @@ html {
 	-webkit-text-size-adjust: 100%;
 }
 
+/* Phones: everything one step smaller (rem scales from 16px to 14px) so more of
+   the conversation fits. Fields keep 16px (above) so iOS doesn't zoom on focus. */
+@media (max-width: 39.99rem) {
+	html {
+		font-size: 14px;
+	}
+}
+
 body {
 	letter-spacing: -0.011em;
 	-webkit-font-smoothing: antialiased;
