@@ -16,7 +16,8 @@ import type { PushState, WorkflowRun } from '$lib/workflows';
 
 const exec = promisify(execFile);
 const GH_TIMEOUT_MS = 30_000;
-const VERIFY_TIMEOUT_MS = 20 * 60_000;
+// DECK_VERIFY_TIMEOUT_MS (ms) in .env overrides the 20-minute default: long test suites need more.
+const VERIFY_TIMEOUT_MS = Number(process.env.DECK_VERIFY_TIMEOUT_MS) > 0 ? Number(process.env.DECK_VERIFY_TIMEOUT_MS) : 20 * 60_000;
 const VERIFY_TICK_MS = 1000;
 const OUTPUT_TAIL = 4000;
 
