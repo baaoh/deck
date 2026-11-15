@@ -162,10 +162,13 @@ export interface RunBlock {
 	at: number;
 	by: DecisionBy;
 	step: string;
-	// The verify step found no test command: the answer sets one on the project,
-	// or confirms it has no tests.
-	kind?: 'no-tests';
+	// Set when resuming from this block means something other than re-running
+	// the step: see the resume handler in workflow-runner.ts. 'no-tests': the verify
+	// step found no test command; the answer sets one or confirms there are none.
+	kind?: RunBlockKind;
 }
+
+export type RunBlockKind = 'no-tests' | 'issue-size' | 'closer-dismissed';
 
 // The intent note left by whoever was driving a phase, stamped with the
 // working-tree snapshot it was written against so a stale one shows as stale.
