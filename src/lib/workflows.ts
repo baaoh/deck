@@ -257,6 +257,8 @@ export interface WorkflowRun {
 	// The run ended and its starting session has not been told yet. Stored, so a
 	// busy session or a restart delays the message rather than losing it.
 	reportDue?: boolean;
+	// The owner resumed past the oversized-issue check: implement runs anyway.
+	issueSizeOverride?: boolean;
 	// Set while a finished run is reopened to fix its leftover findings: the
 	// commit the branch was at, so the gate can tell a new commit was pushed.
 	followUp?: { head: string };
