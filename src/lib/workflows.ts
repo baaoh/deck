@@ -284,6 +284,9 @@ export interface WorkflowRun {
 	// computed from the tree (hand edits included), not from the last commit.
 	reviewTree?: string;
 	verifyOutput?: string;
+	// The verify step that produced verifyOutput: the tests, or a check such as a
+	// security pass, so Fix is told which one failed.
+	verifyFrom?: string;
 	// The last fix phase's own report of what it changed and how it checked it.
 	// Best effort: a fix that left no report leaves the previous one.
 	fixes?: FixReport[];

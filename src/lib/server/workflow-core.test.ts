@@ -829,6 +829,22 @@ describe('the acceptance checklist', () => {
 	});
 });
 
+describe('a pre-PR check', () => {
+	it('tells Fix which check failed and returns through the loop', () => {
+		const run = devRun();
+		const pr = run.steps.findIndex((s) => s.id === 'pr');
+		run.steps.splice(pr, 0, { id: 'security', label: 'Security check', role: 'verify', gate: 'exit-zero', command: 'security-gate.sh', next: 'pr', onFail: 'fix' });
+		run.steps = run.steps.map((s) => (s.id === 'review' ? { ...s, next: 'security' } : s));
+		toReview(run);
+		expect(step(run, review([]))).toEqual({ type: 'enter', step: 'security' });
+		run.phase = 'security';
+		expect(step(run, { pass: false, code: 3, output: 'api.ts:9 :: skips the auth check' })).toEqual({ type: 'enter', step: 'fix' });
+		const prompt = phasePrompt(run, stepById(run, 'fix')!);
+		expect(prompt).toContain('The Security check step found these problems');
+		expect(prompt).toContain('api.ts:9 :: skips the auth check');
+	});
+});
+
 describe('post-PR checks', () => {
 	// A dev run whose definition has an Audit step after the PR, walked through
 	// a passing PR step.

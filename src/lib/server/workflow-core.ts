@@ -613,6 +613,7 @@ function onVerify(run: WorkflowRun, step: WorkflowStep, result: GateResult, now:
 	}
 	if (isPostPrCheck(run, step)) return onPostPrCheck(run, step, result, now);
 	run.verifyOutput = result.output;
+	run.verifyFrom = step.id;
 	run.failures[key] = (run.failures[key] ?? 0) + 1;
 	if (run.failures[key] >= VERIFY_RED_CAP) {
 		return blockRun(run, step.id, `${step.label} stayed red after ${VERIFY_RED_CAP} fix attempts.`, now);
@@ -1414,8 +1415,11 @@ const FIX_CONTRACT = [
 // does not quietly undo them.
 function redTestsTask(run: WorkflowRun): string[] {
 	const open = openFindings(run);
+	const check = run.verifyFrom ? stepById(run, run.verifyFrom) : undefined;
 	return [
-		'The tests or typecheck failed. Fix the cause. Output tail:',
+		check?.command
+			? `The ${check.label} step found these problems, one per line. Fix each at its cause:`
+			: 'The tests or typecheck failed. Fix the cause. Output tail:',
 		'```',
 		run.verifyOutput!,
 		'```',
