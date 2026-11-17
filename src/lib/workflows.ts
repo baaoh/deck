@@ -140,6 +140,9 @@ export interface AcceptanceItem {
 	text: string;
 	status?: AcceptanceStatus;
 	evidence?: string;
+	// Marked "(owner)" in the issue: a step only the owner can do (approve, run on
+	// real data, measure live). Listed for them in the PR, never gated or fixed.
+	owner?: boolean;
 }
 
 // One entry of a fix phase's report: the finding, where the change went, and

@@ -688,12 +688,30 @@ export function applyAcceptance(run: WorkflowRun, reported: AcceptanceReport[] |
 function takeWrittenChecklist(run: WorkflowRun, reported: AcceptanceReport[] | undefined): void {
 	if (run.acceptance?.length) return;
 	const written = (reported ?? []).map((r) => r.text?.trim() ?? '').filter(Boolean);
-	if (written.length) run.acceptance = written.map((text, i) => ({ id: `A${i + 1}`, text }));
+	if (written.length) run.acceptance = written.map(checklistItem);
+}
+
+// "(owner)" or "[owner]" in an item marks a step only the owner can do.
+const OWNER_MARK = /\s*[([]owner[)\]]\s*/gi;
+
+function checklistItem(text: string, i: number): AcceptanceItem {
+	const id = `A${i + 1}`;
+	if (!text.match(OWNER_MARK)) return { id, text };
+	return { id, text: text.replace(OWNER_MARK, ' ').trim(), owner: true };
+}
+
+// The items the run itself must meet; owner steps are listed, never gated.
+function agentItems(run: WorkflowRun): AcceptanceItem[] {
+	return (run.acceptance ?? []).filter((a) => !a.owner);
+}
+
+function ownerItems(run: WorkflowRun): AcceptanceItem[] {
+	return (run.acceptance ?? []).filter((a) => a.owner);
 }
 
 // An unmet item as a blocker the fix phase gets, under the item's own id.
 function unmetFindings(run: WorkflowRun): Finding[] {
-	return (run.acceptance ?? [])
+	return agentItems(run)
 		.filter((a) => a.status === 'unmet')
 		.map((a) => ({
 			id: a.id,
@@ -709,7 +727,7 @@ function unmetFindings(run: WorkflowRun): Finding[] {
 export function acceptanceGaps(run: WorkflowRun, reported: AcceptanceReport[] | undefined): { id: string; text: string; status?: string }[] {
 	if (!run.acceptance?.length || run.acceptanceOverride) return [];
 	const byId = new Map((reported ?? []).map((r) => [r.id, r.status]));
-	return run.acceptance
+	return agentItems(run)
 		.filter((a) => byId.get(a.id) !== 'met')
 		.map((a) => ({ id: a.id, text: a.text, status: byId.get(a.id) }));
 }
@@ -1130,7 +1148,7 @@ export function issueAskItems(body: string): number {
 export function acceptanceFromIssue(issue: IssueText | undefined): AcceptanceItem[] {
 	return issueAskList(issue?.issueBody ?? '')
 		.filter(Boolean)
-		.map((text, i) => ({ id: `A${i + 1}`, text }));
+		.map(checklistItem);
 }
 
 // Why the issue looks too big for one run, or null. Only the issue's own text
@@ -1245,7 +1263,14 @@ function asJson(value: unknown): string {
 // The run's acceptance checklist with its ids, and what the phase does with it.
 function checklistBlock(run: WorkflowRun, task: string): string {
 	if (!run.acceptance?.length) return '';
-	return ['Acceptance checklist for this run:', ...run.acceptance.map((a) => `- ${a.id}: ${a.text}`), task].join('\n');
+	const items = agentItems(run);
+	const owner = ownerItems(run);
+	return [
+		...(items.length ? ['Acceptance checklist for this run:', ...items.map((a) => `- ${a.id}: ${a.text}`), task] : []),
+		...(owner.length
+			? ['Owner steps (only the owner can do these: do not attempt, simulate or verify them, and do not report them as met or unmet; the PR lists them for the owner):', ...owner.map((a) => `- ${a.id}: ${a.text}`)]
+			: [])
+	].join('\n');
 }
 
 const WRITE_CHECKLIST =
@@ -1442,7 +1467,7 @@ function closerPrompt(run: WorkflowRun, step: WorkflowStep): string[] {
 // Each acceptance item is checked against the final code before the PR opens, and
 // the numbers an issue asks for are reported, so a PR never claims more than it shows.
 const ACCEPTANCE_NOTE =
-	'Before committing, check every requirement and acceptance item in the issue against the final diff. Put an "Acceptance" section in the PR body: one line per item, met or not met, with its evidence (file and line, command output, or the measured number). Include every number the issue asks to report, such as before and after timings or counts, measured on the final code. If any item is not met, do not commit and do not open the PR: list the unmet items and stop.';
+	'Before committing, check every requirement and acceptance item in the issue against the final diff. Put an "Acceptance" section in the PR body: one line per item, met or not met, with its evidence (file and line, command output, or the measured number). Include every number the issue asks to report, such as before and after timings or counts, measured on the final code. If any item is not met, do not commit and do not open the PR: list the unmet items and stop. Items marked (owner) are the owner\'s own steps, not yours: they never stop the PR.';
 
 const PR_ACCEPTANCE_CONTRACT =
 	'Report every checklist item, met or not, so the workflow can check it: end your reply with a fenced ```json block: {"acceptance":[{"id":"A1","status":"met|unmet","evidence":"..."}]}. The PR step passes only when every item is met.';
@@ -1454,6 +1479,7 @@ function prChecklist(run: WorkflowRun): string[] {
 	const accepted = run.acceptanceOverride?.ids ?? [];
 	return [
 		checklistBlock(run, 'The Acceptance section of the PR body lists these items by id.'),
+		ownerItems(run).length ? 'Put the owner steps in the PR body under a "For you to do" heading, one line each, after the Acceptance section.' : '',
 		accepted.length
 			? `The owner accepted ${accepted.join(', ')} as not met: open the PR anyway and mark them not met in its Acceptance section.`
 			: '',

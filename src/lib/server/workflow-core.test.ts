@@ -720,6 +720,26 @@ describe('the acceptance checklist', () => {
 		expect(acceptanceFromIssue(undefined)).toEqual([]);
 	});
 
+	it('keeps owner steps out of the gate and lists them for the owner', () => {
+		const owned = ['## Acceptance', '- imports the workbook', '- (owner) dry run on the real file', '- [owner] approve, then apply'].join('\n');
+		const run = devRun();
+		run.acceptance = acceptanceFromIssue({ issueBody: owned });
+		expect(run.acceptance).toEqual([
+			{ id: 'A1', text: 'imports the workbook' },
+			{ id: 'A2', text: 'dry run on the real file', owner: true },
+			{ id: 'A3', text: 'approve, then apply', owner: true }
+		]);
+		expect(acceptanceGaps(run, [{ id: 'A1', status: 'met' }])).toEqual([]);
+		expect(acceptanceGaps(run, []).map((g) => g.id)).toEqual(['A1']);
+		const implement = phasePrompt(run, stepById(run, 'implement')!);
+		expect(implement).toContain('- A1: imports the workbook');
+		expect(implement).toContain('Owner steps');
+		expect(phasePrompt(run, stepById(run, 'pr')!)).toContain('"For you to do"');
+		toReview(run);
+		step(run, { pass: false, structured: { findings: [], acceptance: [{ id: 'A1', status: 'met' }, { id: 'A2', status: 'unmet' }] } });
+		expect(run.findings.map((f) => f.id)).not.toContain('A2');
+	});
+
 	it('shows implement the checklist, or asks it to write one and stores that', () => {
 		const run = withChecklist();
 		const prompt = phasePrompt(run, stepById(run, 'implement')!);
