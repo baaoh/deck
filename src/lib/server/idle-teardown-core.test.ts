@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backgroundTaskCount, teardownDecision, BACKGROUND_HOLD_MS } from './idle-teardown-core';
+import { backgroundTaskCount, releasable, teardownDecision, BACKGROUND_HOLD_MS } from './idle-teardown-core';
 
 describe('backgroundTaskCount', () => {
 	it('counts the tasks in a background_tasks_changed event', () => {
@@ -92,5 +92,13 @@ describe('teardownDecision', () => {
 			action: 'wait',
 			ms: 5
 		});
+	});
+});
+
+describe('releasable', () => {
+	it('frees only a process with no turn and no background work', () => {
+		expect(releasable({ running: false, backgroundTasks: 0 })).toBe(true);
+		expect(releasable({ running: true, backgroundTasks: 0 })).toBe(false);
+		expect(releasable({ running: false, backgroundTasks: 1 })).toBe(false);
 	});
 });

@@ -38,3 +38,9 @@ export function teardownDecision(state: {
 	const left = state.idleSince + (state.holdMs ?? BACKGROUND_HOLD_MS) - state.now;
 	return left > 0 ? { action: 'wait', ms: left } : { action: 'kill' };
 }
+
+// A process whose work is done can go before the idle timer: nothing is
+// running in it, not even background work started in an earlier turn.
+export function releasable(state: { running: boolean; backgroundTasks: number }): boolean {
+	return !state.running && state.backgroundTasks <= 0;
+}

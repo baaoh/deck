@@ -16,6 +16,7 @@ const fake = vi.hoisted(() => ({
 	turnErrors: new Map<string, string>(),
 	sent: [] as { id: string; text: string }[],
 	interrupted: [] as string[],
+	released: [] as string[],
 	notified: [] as Record<string, unknown>[],
 	reports: [] as { id: string; text: string; due: number }[],
 	busy: new Set<string>(),
@@ -58,7 +59,7 @@ vi.mock('./agent-feed', async () => {
 	const { EventEmitter } = await import('node:events');
 	return { agentFeed: new EventEmitter(), publishAgentEvent: () => {} };
 });
-vi.mock('./config', () => ({ baseUrl: 'http://localhost:4818' }));
+vi.mock('./config', () => ({ baseUrl: 'http://localhost:4818', dataDir: '/nonexistent/deck-test' }));
 vi.mock('./store', () => ({
 	listProjects: () => fake.projects,
 	getStoredSession: (id: string) => fake.sessions.get(id),
@@ -95,7 +96,8 @@ vi.mock('./create-session', () => ({
 vi.mock('./agents/dispatch', () => ({
 	agentSend: async (s: DeckSession, text: string) => void fake.sent.push({ id: s.id, text }),
 	agentInterrupt: (id: string) => void fake.interrupted.push(id),
-	agentTurnRunning: (id: string) => fake.busy.has(id)
+	agentTurnRunning: (id: string) => fake.busy.has(id),
+	agentRelease: (id: string) => void fake.released.push(id)
 }));
 vi.mock('./ask', () => ({ hasPendingAsk: () => false }));
 vi.mock('./transcript', () => ({
@@ -257,6 +259,7 @@ beforeEach(() => {
 	fake.turnErrors.clear();
 	fake.sent = [];
 	fake.interrupted = [];
+	fake.released = [];
 	fake.notified = [];
 	fake.reports = [];
 	fake.busy.clear();
@@ -323,6 +326,16 @@ describe('a dev run end to end', () => {
 			reason: 'stopped',
 			url: `/runs/${run.id}`
 		});
+	});
+
+	it('frees each phase process as soon as its phase is over', async () => {
+		const run = await start();
+		const implement = run.visits.at(-1)!.sessionId!;
+		await finishTurn(run); // implement -> verify -> review
+		expect(fake.released).toEqual([implement]);
+		const review = run.visits.at(-1)!.sessionId!;
+		await finishTurn(run, findings(0)); // review -> pr
+		expect(fake.released).toEqual([implement, review]);
 	});
 
 	it('retries a PR that does not close the issue, then blocks and notifies', async () => {
@@ -829,6 +842,7 @@ describe('take over and resume', () => {
 
 		// You drive the session; its turn ending must not move the run.
 		await finishTurn(run);
+		expect(fake.released).not.toContain(fixSession);
 		expect(run.phase).toBe('fix');
 		expect(run.status).toBe('paused');
 

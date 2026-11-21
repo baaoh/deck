@@ -38,6 +38,11 @@ export function agentStop(id: string) {
 	runner.interruptTurn(id);
 }
 
+// Free an idle session's process early (pi/codex already exit after each turn).
+export function agentRelease(id: string): boolean {
+	return claude.releaseIdle(id);
+}
+
 export async function agentSend(
 	session: DeckSession,
 	text: string,

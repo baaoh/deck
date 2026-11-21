@@ -1,5 +1,5 @@
 import { handoffPrompt, spokenPrompt } from './session-agent-core';
-import { backgroundTaskCount, IDLE_MS, teardownDecision } from './idle-teardown-core';
+import { backgroundTaskCount, IDLE_MS, releasable, teardownDecision } from './idle-teardown-core';
 import { type ChildProcess } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { appendLine, whenDrained } from './transcript-writer';
@@ -605,6 +605,17 @@ function killHard(child: ChildProcess, session: DeckSession) {
 	setTimeout(() => {
 		if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
 	}, KILL_GRACE_MS).unref();
+}
+
+// End an idle process now instead of after IDLE_MS (a workflow phase that is
+// done). Its transcript stays; the next message resumes it in a new process.
+// False, and nothing happens, while a turn or background work is still going.
+export function releaseIdle(id: string): boolean {
+	const proc = procs.get(id);
+	if (!proc || starting.has(id) || !releasable(proc)) return false;
+	clearTimeout(proc.idleTimer);
+	proc.child.kill('SIGTERM');
+	return true;
 }
 
 // Force stop: end the process, and with it the turn and any background

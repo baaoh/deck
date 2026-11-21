@@ -14,7 +14,7 @@ import { createSessionFromRequest } from './create-session';
 import { forgetTree } from './workflow-api';
 import { deleteSession } from './sessions';
 import { agentFields } from './automation-core';
-import { agentInterrupt, agentSend, agentTurnRunning } from './agents/dispatch';
+import { agentInterrupt, agentRelease, agentSend, agentTurnRunning } from './agents/dispatch';
 import { getStoredSession, listProjects, listStoredSessions, updateProject, updateSession } from './store';
 import { hasPendingAsk } from './ask';
 import { sessionLastResult, sessionTurnErrors } from './transcript';
@@ -109,6 +109,12 @@ async function finish(run: WorkflowRun, epoch: number, result: core.GateResult):
 	// Claim the result: a second completion racing this one (the turn event and
 	// the settle poll, both awaiting a slow gh gate) now reads as stale.
 	run.epoch += 1;
+	// The phase is over: free its process now rather than 20 minutes later, so
+	// finished phases don't hold memory while the next ones run. Its transcript
+	// stays for the run's history and the audit, and a later message (an answer,
+	// a resume) starts it again. A session someone took over is left alone.
+	const done = core.lastVisit(run);
+	if (done?.sessionId && !done.humanTouched) agentRelease(done.sessionId);
 	if (result.error) noteOverseer(run, 'error', result.error);
 	await apply(run, core.advance(run, result, Date.now()));
 }
