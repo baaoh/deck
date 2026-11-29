@@ -324,6 +324,7 @@ export interface NewRunInput {
 	issue?: SessionIssue;
 	pr?: RunPr;
 	startedBy?: RunStarter;
+	quietDone?: boolean;
 	profile: ResolvedProfile;
 	// The workflow that picked `def` as its variant.
 	variantOf?: string;
@@ -347,6 +348,7 @@ export function newRun(input: NewRunInput): WorkflowRun {
 		issue: input.issue,
 		pr: input.pr,
 		startedBy: input.startedBy,
+		...(input.quietDone ? { quietDone: true } : {}),
 		loop: profile.loop,
 		reviewer: profile.reviewer,
 		status: 'running',
@@ -379,6 +381,25 @@ export function isFinished(run: Pick<WorkflowRun, 'status'>): boolean {
 
 function visitsOf(run: WorkflowRun, stepId: string): PhaseVisit[] {
 	return run.visits.filter((v) => v.step === stepId);
+}
+
+// The running runs whose current phase has run past the patience since it
+// started, or since the last nudge about that same visit (workflow-report.ts).
+export function slowPhases(
+	runs: WorkflowRun[],
+	now: number,
+	last: Map<string, number>,
+	patience: number
+): { run: WorkflowRun; key: string; minutes: number }[] {
+	const due = [];
+	for (const run of runs) {
+		const visit = lastVisit(run);
+		if (run.status !== 'running' || !visit || visit.endedAt) continue;
+		const key = `${run.id}:${visit.startedAt}`;
+		if (now - (last.get(key) ?? visit.startedAt) < patience) continue;
+		due.push({ run, key, minutes: Math.round((now - visit.startedAt) / 60_000) });
+	}
+	return due;
 }
 
 export function lastVisit(run: WorkflowRun): PhaseVisit | undefined {

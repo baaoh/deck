@@ -42,7 +42,8 @@ import {
 	stepById,
 	type GateResult,
 	type PrReviewView,
-	verifyPlan
+	verifyPlan,
+	slowPhases
 } from './workflow-core';
 import type { Finding, WorkflowRun } from '$lib/workflows';
 
@@ -1199,5 +1200,25 @@ describe('followUpProblem', () => {
 		expect(followUpProblem({ ...ok, upstream: 'c0' }, 'c0', 'feat')).toContain('not pushed');
 		expect(followUpProblem({ ...ok, upstreamRef: 'origin/main' }, 'c0', 'feat')).toContain('not pushed');
 		expect(followUpProblem({ ...ok, upstreamRef: 'origin/other/feat' }, 'c0', 'feat')).toContain('not pushed');
+	});
+});
+
+describe('slowPhases', () => {
+	it('names a running phase past the patience, once per patience, until it ends', () => {
+		const run = devRun();
+		run.visits.push({ step: 'implement', visit: 1, startedAt: NOW });
+		const last = new Map<string, number>();
+		const patience = 20 * 60_000;
+		expect(slowPhases([run], NOW + patience - 1, last, patience)).toEqual([]);
+		const [due] = slowPhases([run], NOW + patience, last, patience);
+		expect(due).toMatchObject({ key: `${run.id}:${NOW}`, minutes: 20 });
+		last.set(due.key, NOW + patience);
+		expect(slowPhases([run], NOW + patience + 60_000, last, patience)).toEqual([]);
+		expect(slowPhases([run], NOW + 2 * patience, last, patience)).toHaveLength(1);
+		run.visits.at(-1)!.endedAt = NOW + 1;
+		expect(slowPhases([run], NOW + 3 * patience, last, patience)).toEqual([]);
+		run.visits.at(-1)!.endedAt = undefined;
+		run.status = 'blocked';
+		expect(slowPhases([run], NOW + 3 * patience, last, patience)).toEqual([]);
 	});
 });

@@ -309,6 +309,9 @@ export interface WorkflowRun {
 	// The run ended and its starting session has not been told yet. Stored, so a
 	// busy session or a restart delays the message rather than losing it.
 	reportDue?: boolean;
+	// Its finish needs no action from the starting session (a queue feeder starts
+	// the next run itself): told in one line with that session's next message.
+	quietDone?: boolean;
 	// The owner resumed past the oversized-issue check: implement runs anyway.
 	issueSizeOverride?: boolean;
 	// The numbered checklist review checks and the PR gate enforces (A1, A2, ...).

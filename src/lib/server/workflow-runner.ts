@@ -32,7 +32,7 @@ import * as core from './workflow-core';
 import * as store from './workflow-store';
 import * as wexec from './workflow-exec';
 import { noteOverseer } from './workflow-overseer';
-import { flushReports, reportRun } from './workflow-report';
+import { flushReports, noteSlowPhases, reportRun } from './workflow-report';
 import { canFixFindings } from '$lib/workflows';
 import type {
 	DecisionBy,
@@ -526,6 +526,7 @@ function pollDetached(run: WorkflowRun): Promise<void> {
 
 // Resolves once every poll started by this tick has finished.
 export async function pollRuns(): Promise<void> {
+	noteSlowPhases(store.listRuns(), Date.now());
 	flushReports();
 	const due = store.listRuns().filter((r) => !core.isFinished(r) && !polling.has(r.id));
 	await Promise.all(due.map(pollDetached));
@@ -577,6 +578,7 @@ export interface StartRunRequest {
 	base?: string;
 	title?: string;
 	startedBy?: RunStarter;
+	quietDone?: boolean;
 }
 
 function activeIn(cwd: string): WorkflowRun | undefined {
@@ -685,6 +687,7 @@ export async function startRun(req: StartRunRequest): Promise<WorkflowRun> {
 		issue: req.issue,
 		pr: req.pr,
 		startedBy: req.startedBy,
+		quietDone: req.quietDone,
 		profile,
 		variantOf,
 		now: Date.now()

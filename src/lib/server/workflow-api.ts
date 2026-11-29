@@ -67,7 +67,9 @@ export function parseStartRequest(body: Record<string, unknown>): StartRunReques
 		pr: pr(body.pr),
 		base: safeRef(body.base, 'base branch'),
 		title: str(body.title) || undefined,
-		startedBy: startedBy(body.startedBy)
+		// "watcher": the older name for startedBy.sessionId, still sent by callers written for it.
+		startedBy: startedBy(body.startedBy ?? (body.watcher === undefined ? undefined : { sessionId: body.watcher })),
+		quietDone: body.quietDone === true || undefined
 	};
 }
 

@@ -187,6 +187,8 @@ vi.mock('./send-agent-message', () => ({
 const { agentFeed } = await import('./agent-feed');
 const runner = await import('./workflow-runner');
 const { runDigest } = await import('./workflow-core');
+const { flushReports, noteSlowPhases } = await import('./workflow-report');
+const { parseStartRequest } = await import('./workflow-api');
 
 const settle = async () => {
 	for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
@@ -534,6 +536,43 @@ describe('reporting to the session that started the run', () => {
 		await settle();
 		expect(fake.reports).toEqual([]);
 		expect([gone, watched, human].map((r) => r.reportDue)).toEqual([undefined, undefined, undefined]);
+	});
+
+	it('takes the older "watcher" name for startedBy, and quietDone', () => {
+		fake.sessions.set('boss', boss);
+		expect(parseStartRequest({ cwd: '/p/acme', watcher: 'boss', quietDone: true })).toMatchObject({ startedBy: { sessionId: 'boss' }, quietDone: true });
+	});
+
+	it('holds a quiet finish for the next message, in one line', async () => {
+		fake.sessions.set('boss', boss);
+		const quiet = await runner.startRun({ cwd: '/p/acme', category: 'dev', issue, startedBy: { sessionId: 'boss' }, quietDone: true });
+		await settle();
+		await toDone(quiet);
+		await runner.pollRuns();
+		expect(fake.reports).toEqual([]);
+		const loud = await startFromBoss(8);
+		await runner.runAction(loud.id, 'block', { question: 'Which base?' });
+		await settle();
+		expect(fake.reports).toHaveLength(1);
+		expect(fake.reports[0].text).toContain(`finished since deck last reported (no action needed):\n- ${quiet.id} (`);
+		expect(fake.reports[0].text).toContain('Blocked on: Which base?');
+	});
+
+	it('tells the session about a phase running past the patience, once per patience', async () => {
+		const run = await startFromBoss();
+		const started = run.visits.at(-1)!.startedAt;
+		noteSlowPhases(fake.runs, started + 20 * 60_000 - 1);
+		flushReports();
+		expect(fake.reports).toEqual([]);
+		noteSlowPhases(fake.runs, started + 20 * 60_000);
+		noteSlowPhases(fake.runs, started + 30 * 60_000);
+		flushReports();
+		expect(fake.reports).toHaveLength(1);
+		expect(fake.reports[0].text).toContain('Its implement phase has been running for 20 min.');
+		expect(fake.reports[0].text).toContain(`GET /api/agent/sessions/${run.visits.at(-1)!.sessionId}`);
+		noteSlowPhases(fake.runs, started + 40 * 60_000);
+		flushReports();
+		expect(fake.reports).toHaveLength(2);
 	});
 });
 

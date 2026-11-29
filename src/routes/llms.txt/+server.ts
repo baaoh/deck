@@ -935,7 +935,8 @@ rounds lists four sessions. \`GET /api/agent/runs/{id}\` returns one digest plus
 \`{ "cwd": "<project path or one of its worktrees>", "workflow"?: "<id>",
 "category"?: "dev"|"review", "issue"?: { "source", "id", "url"? },
 "pr"?: { "repo", "number", "baseRefName"? }, "base"?: "<branch>", "title"?,
-"startedBy"?: { "sessionId": "$DECK_SESSION_ID" } | { "human": true } }\`
+"startedBy"?: { "sessionId": "$DECK_SESSION_ID" } | { "human": true },
+"quietDone"?: true }\`
 starts a run and returns its digest (201). Without \`workflow\` the category's
 default runs. A dev run started at a project root makes a worktree on the
 issue's branch; a review run checks the PR out; a run started inside a
@@ -945,7 +946,11 @@ Send your own session id as \`startedBy\` and deck messages that session once
 each time the run ends (done, or blocked, including on an error): the run link,
 status, PR, leftover findings, and the question if it blocked. A busy session
 is told when its turn finishes; a deleted one is skipped. 400 when the id is
-not a live agent session.
+not a live agent session. It is also told when a phase runs longer than
+\`DECK_RUN_PATIENCE_MS\` (default 20 minutes, again every 20 minutes while it
+stays there), so it can unstick a stuck phase. With \`"quietDone": true\` (a
+session that starts the next run itself) a finished run is not reported on its
+own: it is listed in one line with the next message the session gets.
 
 ### DELETE /api/agent/runs?finished=1
 

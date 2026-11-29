@@ -109,7 +109,7 @@ their phase sessions:
 ```sh
 GET  /api/agent/workflows                 # definitions + which is default per category
 GET  /api/agent/runs                      # every run's digest (phases, visits, sessions, decisions)
-POST /api/agent/runs                      {"cwd":"/path/to/project","category":"dev","issue":{"source":"github","id":"owner/repo#7"}}
+POST /api/agent/runs                      {"cwd":"/path/to/project","category":"dev","issue":{"source":"github","id":"owner/repo#7"},"startedBy":{"sessionId":"$DECK_SESSION_ID"}}
 POST /api/agent/runs/<id>/<action>        # pause|takeover|resume {"phase"}|retry|cancel|answer {"text"}|block {"question"}|agent {"step","model"}|note|handoff {"text"}|message {"text"}|fix-findings
 DELETE /api/agent/runs/<id>               # remove a run and its phase sessions; a live one is stopped first
 DELETE /api/agent/runs?finished=1         # remove every done or cancelled run and its sessions -> {"deleted": n}
