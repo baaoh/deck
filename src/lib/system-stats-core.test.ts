@@ -8,6 +8,8 @@ import {
 	memFromMeminfo,
 	netRate,
 	parseNetDev,
+	nvidiaSmiResult,
+	parseNvidiaSmi,
 	percent,
 	pushHistory,
 	scaleRates,
@@ -95,5 +97,26 @@ describe('network', () => {
 	it('scales speeds against the peak, with a floor for an idle link', () => {
 		expect(scaleRates([0, 500_000, 1_000_000], 1_000_000)).toEqual([0, 50, 100]);
 		expect(scaleRates([1000], 1000)).toEqual([1]);
+	});
+});
+
+describe('gpu', () => {
+	it('averages busy percent over the cards and sums their memory in bytes', () => {
+		expect(parseNvidiaSmi('40, 1000, 12288\n80, 3000, 12288\n')).toEqual({
+			util: 60,
+			mem: { used: 4000 * 1024 ** 2, total: 24576 * 1024 ** 2 }
+		});
+	});
+
+	it('gives up on output without a card', () => {
+		expect(parseNvidiaSmi('No devices were found\n')).toBeNull();
+		expect(parseNvidiaSmi('')).toBeNull();
+	});
+
+	it('stops asking when nvidia-smi is missing or finds no card, not after a timeout', () => {
+		expect(nvidiaSmiResult({ code: 'ENOENT' }, '')).toEqual({ gpu: null, giveUp: true });
+		expect(nvidiaSmiResult({ code: 'ETIMEDOUT' }, '')).toEqual({ gpu: null, giveUp: false });
+		expect(nvidiaSmiResult(null, 'No devices were found')).toEqual({ gpu: null, giveUp: true });
+		expect(nvidiaSmiResult(null, '5, 100, 1024').giveUp).toBe(false);
 	});
 });

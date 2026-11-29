@@ -11,6 +11,7 @@ class SystemMonitor {
 	cpu = $state<number[]>([]);
 	mem = $state<number[]>([]);
 	disk = $state<number[]>([]);
+	gpu = $state<number[]>([]);
 	down = $state<number[]>([]);
 	up = $state<number[]>([]);
 	#users = 0;
@@ -24,6 +25,7 @@ class SystemMonitor {
 			this.cpu = s.history.cpu;
 			this.mem = s.history.mem;
 			this.disk = s.history.disk;
+			this.gpu = s.history.gpu ?? [];
 			this.down = s.history.down;
 			this.up = s.history.up;
 		} catch {

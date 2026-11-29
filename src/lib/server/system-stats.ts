@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import {
@@ -6,6 +7,7 @@ import {
 	memFromMeminfo,
 	netRate,
 	parseNetDev,
+	nvidiaSmiResult,
 	percent,
 	pushHistory,
 	type CpuTimes,
@@ -19,7 +21,7 @@ const SAMPLE_MS = 3000;
 
 let prevTimes: CpuTimes | null = null;
 let latest: SystemStats | null = null;
-let history: SystemHistory = { cpu: [], mem: [], disk: [], down: [], up: [] };
+let history: SystemHistory = { cpu: [], mem: [], disk: [], gpu: [], down: [], up: [] };
 let prevNet: { at: number; rx: number; tx: number } | null = null;
 let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -73,6 +75,26 @@ function network(): SystemStats['net'] {
 	return rate;
 }
 
+// nvidia-smi runs in the background and each sample takes its last answer; a
+// machine without it (or without an NVIDIA card) stops asking after the first try.
+let gpuLatest: SystemStats['gpu'] = null;
+let gpuMissing = false;
+let gpuBusy = false;
+
+function refreshGpu() {
+	if (gpuMissing || gpuBusy) return;
+	gpuBusy = true;
+	execFile(
+		'nvidia-smi',
+		['--query-gpu=utilization.gpu,memory.used,memory.total', '--format=csv,noheader,nounits'],
+		{ timeout: 2000 },
+		(err, stdout) => {
+			gpuBusy = false;
+			({ gpu: gpuLatest, giveUp: gpuMissing } = nvidiaSmiResult(err, stdout));
+		}
+	);
+}
+
 function cpu(): number {
 	const times = cpuTimes(os.cpus());
 	const value = cpuPercent(prevTimes ?? { busy: 0, total: 0 }, times);
@@ -86,13 +108,15 @@ function record(stats: SystemStats) {
 		cpu: pushHistory(history.cpu, stats.cpu),
 		mem: pushHistory(history.mem, percent(stats.mem)),
 		disk: pushHistory(history.disk, percent(stats.disk)),
+		gpu: stats.gpu ? pushHistory(history.gpu, stats.gpu.util) : history.gpu,
 		down: pushHistory(history.down, net.down),
 		up: pushHistory(history.up, net.up)
 	};
 }
 
 function sample(): SystemStats {
-	const stats = { cpu: cpu(), mem: memory(), disk: disk(), net: network() };
+	refreshGpu();
+	const stats = { cpu: cpu(), mem: memory(), disk: disk(), gpu: gpuLatest, net: network() };
 	latest = stats;
 	record(stats);
 	return stats;

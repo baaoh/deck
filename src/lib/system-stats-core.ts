@@ -1,4 +1,4 @@
-// The machine's CPU, memory, disk and network use for the header meter. Node-free: the
+// The machine's CPU, memory, disk, GPU and network use for the header meter. Node-free: the
 // server reads the raw numbers (server/system-stats.ts) and these turn them
 // into percentages; the client keeps a short history for the sparklines.
 
@@ -8,6 +8,9 @@ export interface SystemStats {
 	disk: { used: number; total: number };
 	// Bytes a second over the physical interfaces; null where unreadable.
 	net: { down: number; up: number } | null;
+	// NVIDIA GPUs from nvidia-smi: busy percent averaged over the cards, memory
+	// summed; null on a machine without one.
+	gpu: { util: number; mem: { used: number; total: number } } | null;
 }
 
 // The last HISTORY readings of each, oldest first: percentages, except the
@@ -16,6 +19,7 @@ export interface SystemHistory {
 	cpu: number[];
 	mem: number[];
 	disk: number[];
+	gpu: number[];
 	down: number[];
 	up: number[];
 }
@@ -131,4 +135,31 @@ export function level(value: number): 'ok' | 'warn' | 'high' {
 export function formatBytesShort(n: number): string {
 	const gb = n / 1024 ** 3;
 	return gb >= 100 ? `${Math.round(gb)} GB` : `${gb.toFixed(1)} GB`;
+}
+
+// The GPU reading from `nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total
+// --format=csv,noheader,nounits`: one line per card, memory in MiB.
+export function parseNvidiaSmi(text: string): SystemStats['gpu'] {
+	const cards = text
+		.trim()
+		.split('\n')
+		.map((line) => line.split(',').map((f) => Number(f.trim())))
+		.filter((f) => f.length === 3 && f.every(Number.isFinite));
+	if (!cards.length) return null;
+	const mib = 1024 ** 2;
+	return {
+		util: cards.reduce((a, [u]) => a + u, 0) / cards.length,
+		mem: {
+			used: cards.reduce((a, [, used]) => a + used, 0) * mib,
+			total: cards.reduce((a, [, , total]) => a + total, 0) * mib
+		}
+	};
+}
+
+// What one nvidia-smi call leaves: the reading, and whether to stop asking
+// (not installed, or no card). A failed call (a timeout) just skips a reading.
+export function nvidiaSmiResult(err: { code?: unknown } | null, stdout: string) {
+	if (err) return { gpu: null, giveUp: err.code === 'ENOENT' };
+	const gpu = parseNvidiaSmi(stdout);
+	return { gpu, giveUp: !gpu };
 }

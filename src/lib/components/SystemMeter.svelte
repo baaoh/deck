@@ -1,9 +1,8 @@
 <script lang="ts">
-	import { ArrowDown, ArrowUp } from '@lucide/svelte';
 	import { systemMonitor } from '$lib/system-stats.svelte';
 	import { formatBytesShort, formatRate, level, scaleRates, sparkArea, sparkPoints } from '$lib/system-stats-core';
 
-	// CPU, memory, disk and network use of the machine deck runs on: each a
+	// CPU, memory, disk, GPU and network use of the machine deck runs on: each a
 	// number and a sparkline of the last three minutes. Tiny by design, for a
 	// header corner.
 	$effect(() => systemMonitor.use());
@@ -31,24 +30,32 @@
 				short: 'D',
 				history: systemMonitor.disk,
 				title: `Disk ${formatBytesShort(s.disk.used)} of ${formatBytesShort(s.disk.total)}`
-			}
+			},
+			...(s.gpu
+				? [
+						{
+							label: 'GPU',
+							short: 'G',
+							history: systemMonitor.gpu,
+							title: `GPU ${Math.round(s.gpu.util)}%, memory ${formatBytesShort(s.gpu.mem.used)} of ${formatBytesShort(s.gpu.mem.total)}`
+						}
+					]
+				: [])
 		].map((r) => {
 			const value = r.history.at(-1) ?? 0;
 			return { ...r, value, cls: LEVEL_CLASS[level(value)] };
 		});
 	});
 
-	// Download as the filled area, upload as a fainter line, both against the
-	// busiest moment shown.
+	// Download and upload together as one speed, against the busiest moment shown;
+	// the tooltip splits them.
 	const net = $derived.by(() => {
 		const s = systemMonitor.latest;
 		if (!s?.net) return null;
-		const peak = Math.max(0, ...systemMonitor.down, ...systemMonitor.up);
+		const total = systemMonitor.down.map((d, i) => d + (systemMonitor.up[i] ?? 0));
 		return {
-			down: s.net.down,
-			up: s.net.up,
-			downLine: scaleRates(systemMonitor.down, peak),
-			upLine: scaleRates(systemMonitor.up, peak),
+			value: s.net.down + s.net.up,
+			line: scaleRates(total, Math.max(0, ...total)),
 			title: `Network: down ${formatRate(s.net.down)}B/s, up ${formatRate(s.net.up)}B/s`
 		};
 	});
@@ -80,30 +87,22 @@
 		{/each}
 		{#if net}
 			<div class="flex flex-col gap-0.5" title={net.title} aria-label={net.title}>
-				<span class="flex items-center gap-0.5 font-semibold tabular-nums">
-					<ArrowDown size={9} class="opacity-60" />{formatRate(net.down)}
-					<ArrowUp size={9} class="ml-0.5 opacity-60" />{formatRate(net.up)}
+				<span class="flex justify-between gap-1 tabular-nums">
+					<span class="opacity-60"><span class="compact:hidden">NET</span><span class="roomy:hidden">N</span></span>
+					<span class="font-semibold">{formatRate(net.value)}</span>
 				</span>
 				<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" class={SVG_CLASS} aria-hidden="true">
 					<line x1="0" y1={H} x2={W} y2={H} stroke="currentColor" stroke-opacity="0.15" vector-effect="non-scaling-stroke" />
-					<polygon points={sparkArea(net.downLine, W, H)} fill="currentColor" opacity="0.2" />
+					<polygon points={sparkArea(net.line, W, H)} fill="currentColor" opacity="0.2" />
 					<polyline
-						points={sparkPoints(net.downLine, W, H)}
+						points={sparkPoints(net.line, W, H)}
 						fill="none"
 						stroke="currentColor"
 						stroke-width="1.25"
 						vector-effect="non-scaling-stroke"
 						stroke-linejoin="round"
+						stroke-linecap="round"
 						opacity="0.85"
-					/>
-					<polyline
-						points={sparkPoints(net.upLine, W, H)}
-						fill="none"
-						stroke="currentColor"
-						stroke-width="1"
-						vector-effect="non-scaling-stroke"
-						stroke-dasharray="2 1.5"
-						opacity="0.5"
 					/>
 				</svg>
 			</div>
