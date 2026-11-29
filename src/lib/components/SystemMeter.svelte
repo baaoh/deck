@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { systemMonitor } from '$lib/system-stats.svelte';
 	import { formatBytesShort, formatRate, level, scaleRates, sparkArea, sparkPoints } from '$lib/system-stats-core';
+	import ProcessesModal from './ProcessesModal.svelte';
 
 	// CPU, memory, disk, GPU and network use of the machine deck runs on: each a
 	// number and a sparkline of the last three minutes. Tiny by design, for a
-	// header corner.
+	// header corner. Tapping it opens the process list.
 	$effect(() => systemMonitor.use());
+
+	let showProcesses = $state(false);
 
 	// Points are drawn in a W x H box and stretched to the cell's CSS width, which
 	// is narrower on a phone; the strokes keep their weight either way.
@@ -62,7 +65,12 @@
 </script>
 
 {#if rows.length}
-	<div class="flex shrink-0 items-center gap-2 text-[0.625rem] leading-none compact:gap-1.5" role="group" aria-label="Server load">
+	<button
+		type="button"
+		class="flex shrink-0 cursor-pointer items-center gap-2 rounded text-[0.625rem] leading-none hover:opacity-80 compact:gap-1.5"
+		aria-label="Server load, show processes"
+		onclick={() => (showProcesses = true)}
+	>
 		{#each rows as r (r.label)}
 			<div class="flex flex-col gap-0.5 {r.cls}" title={r.title} aria-label="{r.title}, {Math.round(r.value)}%">
 				<span class="flex justify-between gap-1 tabular-nums">
@@ -107,5 +115,6 @@
 				</svg>
 			</div>
 		{/if}
-	</div>
+	</button>
+	<ProcessesModal open={showProcesses} onclose={() => (showProcesses = false)} />
 {/if}

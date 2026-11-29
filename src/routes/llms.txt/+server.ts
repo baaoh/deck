@@ -135,14 +135,27 @@ Open PRs awaiting your review for a project. Each row carries \`review\`'s
 
 The machine's load, as the header meter shows it: CPU use in percent, memory
 and disk (the one holding the home directory) in bytes, network speed in bytes
-a second over the physical interfaces (\`net\` is null where unreadable), and
+a second over the physical interfaces (\`net\` is null where unreadable), the
+NVIDIA GPU's use and memory (\`gpu\` is null without one), and
 the last three minutes of each, one every 3 s, oldest first: percentages, and
 bytes a second for \`down\` and \`up\`. Sampling starts with the first request.
 
 \`\`\`json
 { "cpu": 12.5, "mem": { "used": 8.1e9, "total": 16.8e9 }, "disk": { "used": 6.7e10, "total": 1.6e11 },
-  "net": { "down": 120000, "up": 34000 },
-  "history": { "cpu": [10.2, 12.5], "mem": [48.1, 48.2], "disk": [41.8, 41.8], "down": [90000, 120000], "up": [30000, 34000] } }
+  "gpu": { "util": 40, "mem": { "used": 2.1e9, "total": 1.2e10 } }, "net": { "down": 120000, "up": 34000 },
+  "history": { "cpu": [10.2, 12.5], "mem": [48.1, 48.2], "disk": [41.8, 41.8], "gpu": [35, 40], "down": [90000, 120000], "up": [30000, 34000] } }
+\`\`\`
+
+### GET /api/agent/system/processes
+
+What is using the machine, measured over half a second: the 40 busiest
+processes (\`cpu\` is a share of the whole machine in percent, so the rows add
+up to the meter's CPU; \`mem\` is resident bytes) and every user's totals.
+Linux only; elsewhere both lists are empty.
+
+\`\`\`json
+{ "processes": [{ "pid": 4242, "user": "alice", "name": "node", "cmd": "node build/index.js", "cpu": 12.5, "mem": 3.1e8 }],
+  "users": [{ "user": "alice", "cpu": 14.2, "mem": 5.2e9, "count": 210 }] }
 \`\`\`
 
 ### GET /api/agent/skills
