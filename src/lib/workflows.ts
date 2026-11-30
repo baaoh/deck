@@ -79,8 +79,13 @@ export interface WorkflowStep {
 	// Mechanical retries of the same step (a crashed turn, missing structured
 	// output) before the run blocks.
 	retries?: number;
-	// How many times the step may run in one run. Review uses it as the round cap.
+	// How many times the step may run in one run. Review uses it as the round cap;
+	// a post-PR check gets cap - 1 follow-up fixes (one when unset).
 	cap?: number;
+	// A post-PR check the run can't finish without (the PR's CI): out of
+	// follow-up fixes, or failing any other way than with unmet items, it blocks
+	// the run with its output instead of going on.
+	required?: boolean;
 }
 
 export interface WorkflowDef {

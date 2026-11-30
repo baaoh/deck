@@ -884,7 +884,7 @@ describe('post-PR checks', () => {
 		expect(step(run, { pass: true, detail: 'c1' })).toEqual({ type: 'enter', step: 'audit' });
 		expect(run.followUp).toBeUndefined();
 		expect(step(run, gateFail('A2 counts rows'))).toEqual({ type: 'enter', step: 'feedback' });
-		expect(run.decisions.at(-1)).toMatchObject({ action: 'continue', reason: expect.stringContaining('after its follow-up fix: A2 counts rows') });
+		expect(run.decisions.at(-1)).toMatchObject({ action: 'continue', reason: expect.stringContaining('after 1 follow-up fixes: A2 counts rows') });
 	});
 
 	it('never follows up on another exit code', () => {
@@ -892,6 +892,26 @@ describe('post-PR checks', () => {
 		expect(step(run, gateFail('crashed', 1))).toEqual({ type: 'enter', step: 'feedback' });
 		expect(run.followUp).toBeUndefined();
 		expect(run.postPrFixes).toBeUndefined();
+	});
+
+	it('a required check with a cap loops its follow-ups, then blocks instead of going on', () => {
+		const run = auditedRun();
+		run.steps = run.steps.map((s) => (s.id === 'audit' ? { ...s, required: true, cap: 3 } : s));
+		for (const head of ['c1', 'c2']) {
+			expect(step(run, gateFail('CI job backend failed: x.test.ts'))).toEqual({ type: 'enter', step: 'fix' });
+			expect(step(run, { pass: true, detail: head })).toEqual({ type: 'enter', step: 'audit' });
+		}
+		expect(step(run, gateFail('CI job backend failed: x.test.ts'))).toEqual({ type: 'block' });
+		expect(run.status).toBe('blocked');
+		expect(run.block?.question).toContain('after 2 follow-up fixes');
+	});
+
+	it('a required check blocks with its output on any other failure', () => {
+		const run = auditedRun();
+		run.steps = run.steps.map((s) => (s.id === 'audit' ? { ...s, required: true } : s));
+		expect(step(run, gateFail('CI has no result after 45 min', 4))).toEqual({ type: 'block' });
+		expect(run.block?.question).toContain('CI has no result after 45 min');
+		expect(run.followUp).toBeUndefined();
 	});
 
 	it('keeps the last items of a long output', () => {

@@ -121,7 +121,8 @@ const stepSchema = z.object({
 	next: z.string().min(1),
 	onFail: z.string().optional(),
 	retries: z.number().int().min(0).max(5).optional(),
-	cap: z.number().int().min(1).max(20).optional()
+	cap: z.number().int().min(1).max(20).optional(),
+	required: z.boolean().optional()
 });
 
 const defSchema = z.object({
@@ -927,6 +928,8 @@ function onFollowUp(run: WorkflowRun, step: WorkflowStep, result: GateResult, no
 // it found unmet items. Any other failure is the check itself breaking.
 export const POST_PR_FIX_EXIT = 3;
 const POST_PR_ITEM_CAP = 20;
+// How much of a required check's output its block shows.
+const POST_PR_BLOCK_TAIL = 1500;
 
 // A verify step placed after the PR step, once the PR is up, whose onFail
 // names a fix step: its gate failure becomes a follow-up fix on the open PR
@@ -948,26 +951,33 @@ export function checkItems(output: string): string[] {
 		.slice(-POST_PR_ITEM_CAP);
 }
 
-// One follow-up fix per check step: the printed items become blockers under
-// new finding ids. The check failing itself (another exit code), failing again
-// after its follow-up, or a branch head that could not be read goes on to the
-// step's `next` with a decision saying what was left.
+// Follow-up fixes per check step: one, or cap - 1 when the step sets a cap; the
+// printed items become blockers under new finding ids. The check failing itself
+// (another exit code), failing again after its last follow-up, or a branch head
+// that could not be read goes on to the step's `next` with a decision saying
+// what was left, or blocks the run when the step is required.
 function onPostPrCheck(run: WorkflowRun, step: WorkflowStep, result: GateResult, now: number): Effect {
 	const goOn = (reason: string) => {
+		if (step.required) return blockRun(run, step.id, reason, now);
 		decide(run, step.id, 'continue', reason, now);
 		return goTo(run, step.next, now);
 	};
-	if (result.code !== POST_PR_FIX_EXIT) return goOn(`${step.label} itself failed (${result.detail ?? 'no exit code'}); going on without a follow-up fix.`);
+	const tail = (result.output ?? '').trim().slice(-POST_PR_BLOCK_TAIL);
+	if (result.code !== POST_PR_FIX_EXIT) {
+		if (step.required) return goOn(`${step.label} did not pass (${result.detail ?? 'no exit code'}):\n${tail}`);
+		return goOn(`${step.label} itself failed (${result.detail ?? 'no exit code'}); going on without a follow-up fix.`);
+	}
 	const items = checkItems(result.output ?? '');
 	const listed = items.length ? items.join('; ') : 'no items printed';
-	if (run.postPrFixes?.includes(step.id)) return goOn(`${step.label} still reports unmet items after its follow-up fix: ${listed}`);
+	const used = (run.postPrFixes ?? []).filter((id) => id === step.id).length;
+	if (used >= (step.cap ? step.cap - 1 : 1)) return goOn(`${step.label} still reports unmet items after ${used} follow-up fixes: ${listed}`);
 	if (!result.head) return goOn(`${step.label} reported unmet items, but the branch head could not be read for a follow-up fix: ${listed}`);
 	run.postPrFixes = [...(run.postPrFixes ?? []), step.id];
 	const defects = items.length ? items : [`${step.label} exited ${POST_PR_FIX_EXIT} without naming the unmet items; rerun it to see them.`];
 	run.findings = defects.map((defect) => ({ id: nextFindingId(run), file: 'acceptance', severity: 'blocker', defect }));
 	run.followUp = { head: result.head, from: step.id };
 	run.failures[step.onFail!] = 0;
-	decide(run, step.id, 'follow-up', `${step.label} found ${defects.length} unmet items; one follow-up fix on the PR branch.`, now);
+	decide(run, step.id, 'follow-up', `${step.label} found ${defects.length} unmet items; follow-up fix ${used + 1} on the PR branch.`, now);
 	return goTo(run, step.onFail!, now);
 }
 
