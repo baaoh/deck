@@ -119,4 +119,8 @@ describe('gpu', () => {
 		expect(nvidiaSmiResult(null, 'No devices were found')).toEqual({ gpu: null, giveUp: true });
 		expect(nvidiaSmiResult(null, '5, 100, 1024').giveUp).toBe(false);
 	});
+
+	it('keeps asking after an unreadable answer once a card was read', () => {
+		expect(nvidiaSmiResult(null, '[N/A], 100, 1024', true)).toEqual({ gpu: null, giveUp: false });
+	});
 });

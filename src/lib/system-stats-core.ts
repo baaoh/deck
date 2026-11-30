@@ -158,8 +158,10 @@ export function parseNvidiaSmi(text: string): SystemStats['gpu'] {
 
 // What one nvidia-smi call leaves: the reading, and whether to stop asking
 // (not installed, or no card). A failed call (a timeout) just skips a reading.
-export function nvidiaSmiResult(err: { code?: unknown } | null, stdout: string) {
+// `seen`: a card was read before. Then an unreadable answer (a busy card can
+// print [N/A]) is one missed sample, not a reason to stop asking for good.
+export function nvidiaSmiResult(err: { code?: unknown } | null, stdout: string, seen = false) {
 	if (err) return { gpu: null, giveUp: err.code === 'ENOENT' };
 	const gpu = parseNvidiaSmi(stdout);
-	return { gpu, giveUp: !gpu };
+	return { gpu, giveUp: !gpu && !seen };
 }
