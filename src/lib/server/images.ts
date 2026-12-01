@@ -55,6 +55,11 @@ export function persistImage(id: string, media_type: string, data: string): Stor
 	return { file, media_type: mediaTypeForExt(ext) };
 }
 
+// Where a stored attachment lives on disk, for telling the agent.
+export function imagePath(id: string, file: string): string {
+	return path.join(sessionDir(id), file);
+}
+
 // Reads a stored attachment. The filename is validated against the
 // content-addressed shape so a path can't traverse out of the session dir.
 export function readImage(id: string, file: string): { data: Buffer; media_type: string } | null {

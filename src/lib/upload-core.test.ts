@@ -6,6 +6,7 @@ import {
 	formatBytes,
 	isInlineImage,
 	safeUploadName,
+	savedImagesNote,
 	sharedFileMessage,
 	uploadTooLarge
 } from './upload-core';
@@ -99,5 +100,17 @@ describe('admitUploads', () => {
 		const { admitted, errors } = admitUploads(MAX_UPLOAD_FILES - 1, incoming);
 		expect(admitted.map((f) => f.name)).toEqual(['x1']);
 		expect(errors).toEqual([`at most ${MAX_UPLOAD_FILES} files per message; left out x2, x3`]);
+	});
+});
+
+describe('savedImagesNote', () => {
+	it('says nothing without images', () => {
+		expect(savedImagesNote([])).toBe('');
+	});
+	it('names the one saved path', () => {
+		expect(savedImagesNote(['/d/images/c_1/a.png'])).toBe('(The attached image is also saved at /d/images/c_1/a.png)');
+	});
+	it('lists several paths', () => {
+		expect(savedImagesNote(['/a.png', '/b.jpg'])).toBe('(The attached images are also saved at:\n- /a.png\n- /b.jpg)');
 	});
 });

@@ -86,3 +86,11 @@ export function sharedFileMessage(paths: string[]): string {
 	if (paths.length === 1) return `I have shared a file with you: ${paths[0]}`;
 	return [`I have shared ${paths.length} files with you:`, ...paths.map((p) => `- ${p}`)].join('\n');
 }
+
+// Attached pictures go to the model inline; this line tells it where each one is
+// also saved, so it can use the file and find it again after a compaction.
+export function savedImagesNote(paths: string[]): string {
+	if (!paths.length) return '';
+	if (paths.length === 1) return `(The attached image is also saved at ${paths[0]})`;
+	return [`(The attached images are also saved at:`, ...paths.map((p) => `- ${p}`)].join('\n') + ')';
+}

@@ -3,7 +3,8 @@ import { backgroundTaskCount, IDLE_MS, releasable, teardownDecision } from './id
 import { type ChildProcess } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { appendLine, whenDrained } from './transcript-writer';
-import { persistImage } from './images';
+import { imagePath, persistImage } from './images';
+import { savedImagesNote } from '$lib/upload-core';
 import { getStoredSession, setSessionStatus, updateSession } from './store';
 import { ensureMcp, mcpConfigFile } from './mcp';
 import { rejectAsk } from './ask';
@@ -505,10 +506,11 @@ export async function sendMessage(id: string, text: string, images?: ImageInput[
 	// Persist attachments out-of-band; the transcript keeps only file references so
 	// the JSONL (and every full re-parse of it) stays small. The CLI still gets the
 	// base64 inline below since that's how stream-json carries image content.
+	const stored = hasImages ? images!.map((im) => persistImage(id, im.media_type, im.data)) : undefined;
 	appendEvent(id, {
 		type: 'deck.user',
 		text,
-		images: hasImages ? images!.map((im) => persistImage(id, im.media_type, im.data)) : undefined,
+		images: stored,
 		answersFor: meta?.answersFor,
 		answers: meta?.answers,
 		ts: Date.now()
@@ -526,7 +528,8 @@ export async function sendMessage(id: string, text: string, images?: ImageInput[
 	const prompt = handoffPrompt(pendingHandoff, meta?.voice ? spokenPrompt(text) : text);
 	const content: unknown = hasImages
 		? [
-				...(prompt ? [{ type: 'text', text: prompt }] : []),
+				// The picture alone gives the agent no file to copy, resize or keep after a compaction; say where it is saved.
+				{ type: 'text', text: [prompt, savedImagesNote(stored!.map((im) => imagePath(id, im.file)))].filter(Boolean).join('\n\n') },
 				...images!.map((im) => ({
 					type: 'image',
 					source: { type: 'base64', media_type: im.media_type, data: im.data }
