@@ -119,6 +119,9 @@ export interface DeckSession {
 	// default (no --effort flag); mirrors `model`.
 	effort?: DeckEffort;
 	permissionMode?: 'acceptEdits' | 'bypassPermissions' | 'default' | 'plan';
+	// Workflow phase sessions: load only deck's own MCP server (--strict-mcp-config).
+	// The user's other servers add their instructions to every call and a phase uses none of them.
+	leanMcp?: boolean;
 	// Set when the session runs on its project's remote host (issue #410), fixed
 	// at creation so `--resume` always returns to the host that holds the
 	// conversation. `path` is the remote working directory (the checkout or a

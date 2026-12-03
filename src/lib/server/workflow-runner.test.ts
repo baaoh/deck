@@ -300,6 +300,7 @@ describe('a dev run end to end', () => {
 		expect(fake.created[0]).toMatchObject({
 			cwd: run.cwd,
 			title: '#7 · Implement',
+			leanMcp: true,
 			kind: 'claude'
 		});
 		expect(promptOf(0)).toMatch(/^\/dev-workflow /);

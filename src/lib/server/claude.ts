@@ -260,9 +260,14 @@ function claudeArgs(id: string, session: DeckSession, agent = false): string[] {
 	if (agent) return [...args, '--append-system-prompt', `${ASK_PROMPT}\n\n${WATCH_PROMPT}`];
 	args.push(
 		'--append-system-prompt', `${ASK_PROMPT}\n\n${FILES_PROMPT}\n\n${WATCH_PROMPT}`,
-		'--mcp-config', mcpConfigFile(id)
+		...deckMcpArgs(id, session)
 	);
 	return args;
+}
+
+// A lean session (a workflow phase) loads deck's server and none of the user's.
+function deckMcpArgs(id: string, session: DeckSession): string[] {
+	return session.leanMcp ? ['--mcp-config', mcpConfigFile(id), '--strict-mcp-config'] : ['--mcp-config', mcpConfigFile(id)];
 }
 
 async function spawnClaude(id: string, session: DeckSession, profileEnv?: Record<string, string>): Promise<ChildProcess> {

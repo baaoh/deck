@@ -202,6 +202,7 @@ export async function createSession(input: {
 	issues?: SessionIssue[];
 	pr?: SessionPR;
 	remote?: DeckSession['remote'];
+	leanMcp?: boolean;
 }): Promise<DeckSession> {
 	const id = newId(input.kind);
 	const now = Date.now();
@@ -228,7 +229,8 @@ export async function createSession(input: {
 		// Seeded in Review mode so the header PR chip lights up immediately; the
 		// background sync (server/pr.ts) hydrates its live status on the next tick.
 		pr: input.pr,
-		prSeeded: input.pr ? true : undefined
+		prSeeded: input.pr ? true : undefined,
+		leanMcp: input.leanMcp
 	};
 
 	if (isAgentKind(input.kind)) {

@@ -405,6 +405,9 @@ function checkPermissionMode(mode: unknown): void {
 	if (mode != null && !PERMISSION_MODES.includes(mode)) error(400, 'invalid permissionMode');
 }
 
+// Only workflow phases send it; other sessions don't store the flag at all.
+const leanMcp = (body: Record<string, unknown>) => (body.leanMcp === true ? { leanMcp: true } : {});
+
 // The whole create pipeline for one untyped internal body: validate,
 // resolve the worktree, create the session, and fire the first turn.
 export async function createSessionFromRequest(
@@ -460,7 +463,8 @@ export async function createSessionFromRequest(
 		worktree,
 		remote: remotePlan?.remote,
 		issues: picked.map((p) => ({ ...p.issue, ...(p.sourceId ? { sourceId: p.sourceId } : {}) })),
-		pr
+		pr,
+		...leanMcp(body)
 	});
 
 	if (remember) rememberPicks(startCwd, kind, model, provider, effortLevel);

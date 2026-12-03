@@ -233,6 +233,7 @@ function sessionBody(run: WorkflowRun, step: WorkflowStep, visit: PhaseVisit): R
 	return {
 		...agent,
 		...permission,
+		leanMcp: true,
 		cwd: run.cwd,
 		title: phaseTitle(run, step, visit),
 		...issue,
