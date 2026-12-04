@@ -16,7 +16,7 @@ import { hiddenSessionIds, setSessionHidden } from './hidden';
 import { forgetUploads } from './uploads';
 import { forgetMcpConfig } from './mcp';
 import { stampHidden } from '$lib/hidden-core';
-import { readTranscriptTailText } from './transcript';
+import { forgetTranscript, readTranscriptTailText } from './transcript';
 import {
 	listTmuxSessions,
 	createTmuxSession,
@@ -316,6 +316,7 @@ export async function deleteSession(
 	}
 	removeSession(id);
 	forgetMcpConfig(id);
+	await forgetTranscript(id).catch((e) => console.error(`[deck] transcript of ${id} not removed:`, e));
 	publishAgentEvent(id, 'session-deleted');
 	syncBadge();
 }

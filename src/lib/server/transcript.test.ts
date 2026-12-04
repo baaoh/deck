@@ -14,8 +14,10 @@ const {
 	readTranscriptRange,
 	transcriptCostSummary,
 	transcriptContext,
-	latestAskToolUseId
+	latestAskToolUseId,
+	forgetTranscript
 } = await import('./transcript');
+const { appendLine } = await import('./transcript-writer');
 
 afterAll(() => fs.rmSync(dataDir, { recursive: true, force: true }));
 
@@ -310,5 +312,18 @@ describe('transcriptContext', () => {
 		const id = 'ctx-no-window';
 		seed(id, [assistant(5_000)]);
 		expect(transcriptContext(id)).toEqual({ used: 5_000, window: 0 });
+	});
+});
+
+describe('forgetTranscript', () => {
+	it('removes the file after the appends still queued for it', async () => {
+		seed('gone', [ev(0)]);
+		void appendLine(transcriptPath('gone'), JSON.stringify(ev(1)) + '\n');
+		await forgetTranscript('gone');
+		expect(fs.existsSync(transcriptPath('gone'))).toBe(false);
+	});
+
+	it('is a no-op for a session that never wrote one', async () => {
+		await expect(forgetTranscript('never')).resolves.toBeUndefined();
 	});
 });

@@ -22,6 +22,14 @@ export function transcriptPath(id: string) {
 	return path.join(transcriptsDir, `${id.replace(/[^a-zA-Z0-9_-]/g, '_')}.jsonl`);
 }
 
+// A deleted session's transcript has nothing left to read it. Waits for the
+// appends still queued, so a late write can't recreate the file.
+export async function forgetTranscript(id: string): Promise<void> {
+	const file = transcriptPath(id);
+	await whenDrained(file);
+	await fs.promises.rm(file, { force: true });
+}
+
 interface TranscriptIndex {
 	// File size and mtime the index was built for: an unchanged stat means the
 	// cached index is still valid; a larger size means only the appended bytes
