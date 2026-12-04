@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
 	BUILTIN_WORKFLOWS,
+	OVERSEER_MAX_AGE_MS,
+	OVERSEER_MAX_CONTEXT,
+	overseerStale,
 	acceptDismissal,
 	advance,
 	agentFor,
@@ -1261,5 +1264,18 @@ describe('a step that continues an earlier session', () => {
 		run.visits.at(-1)!.humanTouched = true;
 		expect(continuedSession(run, fix)).toBeUndefined();
 		expect(continuedSession(run, { ...fix, continues: undefined })).toBeUndefined();
+	});
+});
+
+describe('overseerStale', () => {
+	const now = 10 * OVERSEER_MAX_AGE_MS;
+	it('keeps a young overseer with a small context', () => {
+		expect(overseerStale(now - 60_000, 20_000, now)).toBe(false);
+	});
+	it('replaces one older than a day', () => {
+		expect(overseerStale(now - OVERSEER_MAX_AGE_MS - 1, 0, now)).toBe(true);
+	});
+	it('replaces one past the context limit', () => {
+		expect(overseerStale(now, OVERSEER_MAX_CONTEXT + 1, now)).toBe(true);
 	});
 });

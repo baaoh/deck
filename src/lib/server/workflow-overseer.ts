@@ -12,9 +12,10 @@ import { createSessionFromRequest } from './create-session';
 import { getStoredSession } from './store';
 import { baseUrl, dataDir } from './config';
 import { sessionDigest } from './agent-digest';
-import { sessionLastResult } from './transcript';
-import { overseerId, setOverseerId } from './workflow-store';
-import { lastVisit, runDigest, testsSkipped } from './workflow-core';
+import { deleteSession } from './sessions';
+import { sessionLastResult, transcriptContext } from './transcript';
+import { overseerId, overseerTouched, setOverseerId } from './workflow-store';
+import { lastVisit, overseerStale, runDigest, testsSkipped } from './workflow-core';
 import type { StepAgent, WorkflowRun } from '$lib/workflows';
 
 export type OverseerEvent = 'blocked' | 'error' | 'done';
@@ -72,9 +73,14 @@ function noteText(run: WorkflowRun, event: OverseerEvent, detail?: string): stri
 	].join('\n');
 }
 
-function flush(): void {
+// `keep`: deliver to the current session even when stale (its rotation failed).
+function flush(keep = false): void {
 	const id = liveOverseer();
-	if (!id || !queue.length || agentTurnRunning(id)) return;
+	if (!id || !queue.length || agentTurnRunning(id) || rotating) return;
+	if (!keep && overseerStale(getStoredSession(id)!.createdAt, transcriptContext(id).used, Date.now())) {
+		void rotate(id).then((ok) => flush(!ok));
+		return;
+	}
 	const session = getStoredSession(id)!;
 	const text = queue.splice(0).join('\n\n');
 	void agentSend(session, text).catch((e) => console.error('[deck] overseer note failed:', e));
@@ -114,12 +120,12 @@ export function startOverseer(agent: StepAgent = {}): Promise<string> {
 	return p;
 }
 
-async function createOverseer(agent: StepAgent): Promise<string> {
+async function createOverseer(agent: StepAgent, prompt = BRIEF): Promise<string> {
 	const gen = generation;
 	const cwd = path.join(dataDir, 'overseer');
 	fs.mkdirSync(cwd, { recursive: true });
 	const session = await createSessionFromRequest(
-		{ kind: agent.kind ?? 'claude', model: agent.model, effort: agent.effort, cwd, title: 'Overseer', prompt: BRIEF },
+		{ kind: agent.kind ?? 'claude', model: agent.model, effort: agent.effort, cwd, title: 'Overseer', prompt },
 		{ remember: false }
 	);
 	// Stopped while it spawned: stop its first turn too. The session stays in the
@@ -130,6 +136,31 @@ async function createOverseer(agent: StepAgent): Promise<string> {
 	}
 	setOverseerId(session.id);
 	return session.id;
+}
+
+// Replace a stale overseer with a fresh session on the same agent. Notes stay
+// queued meanwhile. The old session is deleted, unless a person posted in it;
+// then it stays in the list and is only no longer reused.
+let rotating: Promise<boolean> | null = null;
+
+function rotate(oldId: string): Promise<boolean> {
+	rotating ??= (async () => {
+		const old = getStoredSession(oldId)!;
+		const last = sessionLastResult(oldId)?.slice(-LAST_RESULT_CAP);
+		const handoff = last ? `\n\nYou replace an earlier overseer session; the runs hold all state. Its last reply was:\n${last}` : '';
+		const touched = overseerTouched();
+		try {
+			await createOverseer({ kind: old.kind as StepAgent['kind'], model: old.model, effort: old.effort }, BRIEF + handoff);
+		} catch (e) {
+			console.error('[deck] overseer rotation failed:', e);
+			return false;
+		}
+		if (!touched) await deleteSession(oldId).catch((e) => console.error('[deck] old overseer delete failed:', e));
+		return true;
+	})().finally(() => {
+		rotating = null;
+	});
+	return rotating;
 }
 
 // Forget the overseer. Its session stays in the list; deleting it is yours.

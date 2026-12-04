@@ -9,7 +9,11 @@ const fake = vi.hoisted(() => ({
 	sessions: new Map<string, DeckSession>(),
 	busy: false,
 	sent: [] as { id: string; text: string }[],
-	interrupted: [] as string[]
+	interrupted: [] as string[],
+	context: 0,
+	touched: false,
+	created: [] as { prompt: string }[],
+	deleted: [] as string[]
 }));
 
 vi.mock('./agent-feed', async () => {
@@ -23,11 +27,18 @@ vi.mock('./agents/dispatch', () => ({
 	agentTurnRunning: () => fake.busy,
 	agentInterrupt: (id: string) => void fake.interrupted.push(id)
 }));
-vi.mock('./create-session', () => ({ createSessionFromRequest: async () => ({ id: 'o2' }) }));
+vi.mock('./create-session', () => ({
+	createSessionFromRequest: async (body: { prompt: string }) => {
+		fake.created.push({ prompt: body.prompt });
+		return { id: 'o2' };
+	}
+}));
+vi.mock('./sessions', () => ({ deleteSession: async (id: string) => void fake.deleted.push(id) }));
 vi.mock('./agent-digest', () => ({ sessionDigest: (s: DeckSession) => ({ id: s.id }) }));
-vi.mock('./transcript', () => ({ sessionLastResult: () => 'last words' }));
+vi.mock('./transcript', () => ({ sessionLastResult: () => 'last words', transcriptContext: (id: string) => ({ used: id === 'o1' ? fake.context : 0, window: 0 }) }));
 vi.mock('./workflow-store', () => ({
 	overseerId: () => fake.overseerId,
+	overseerTouched: () => fake.touched,
 	setOverseerId: (id: string | undefined) => void (fake.overseerId = id)
 }));
 
@@ -35,7 +46,7 @@ const { agentFeed } = await import('./agent-feed');
 const { noteOverseer, overseerStatus, startOverseer, stopOverseer } = await import('./workflow-overseer');
 const { BUILTIN_WORKFLOWS, newRun } = await import('./workflow-core');
 
-const session = (id: string) => ({ id, kind: 'claude', title: id, cwd: '/', createdAt: 0, lastActiveAt: 0, status: 'idle' }) as DeckSession;
+const session = (id: string) => ({ id, kind: 'claude', title: id, cwd: '/', createdAt: Date.now(), lastActiveAt: 0, status: 'idle' }) as DeckSession;
 const run = (): WorkflowRun =>
 	newRun({ id: 'r_1', def: BUILTIN_WORKFLOWS[0], projectPath: '/p', cwd: '/p-worktrees/x', branch: 'x', title: '#1', profile: { loop: false }, now: 0 });
 
@@ -44,6 +55,10 @@ beforeEach(() => {
 	fake.sessions.clear();
 	fake.busy = false;
 	fake.sent = [];
+	fake.context = 0;
+	fake.touched = false;
+	fake.created = [];
+	fake.deleted = [];
 });
 
 describe('the overseer', () => {
@@ -91,5 +106,37 @@ describe('the overseer', () => {
 		noteOverseer(run(), 'blocked');
 		expect(fake.sent).toEqual([]);
 		expect(await startOverseer()).toBe('o2');
+	});
+
+	it('moves to a fresh session when the context is too big, hands over, and deletes the old one', async () => {
+		fake.overseerId = 'o1';
+		fake.sessions.set('o1', session('o1'));
+		fake.sessions.set('o2', session('o2'));
+		fake.context = 70_000;
+		noteOverseer(run(), 'blocked');
+		await vi.waitFor(() => expect(fake.deleted).toEqual(['o1']));
+		expect(fake.overseerId).toBe('o2');
+		expect(fake.created[0].prompt).toContain('last words');
+		expect(fake.sent).toEqual([{ id: 'o2', text: expect.stringContaining('blocked at implement') }]);
+	});
+
+	it('keeps an old overseer a person posted in, but stops reusing it', async () => {
+		fake.overseerId = 'o1';
+		fake.sessions.set('o1', { ...session('o1'), createdAt: Date.now() - 25 * 60 * 60 * 1000 });
+		fake.sessions.set('o2', session('o2'));
+		fake.touched = true;
+		noteOverseer(run(), 'done');
+		await vi.waitFor(() => expect(fake.overseerId).toBe('o2'));
+		expect(fake.deleted).toEqual([]);
+	});
+
+	it('keeps using a stale overseer when the fresh one fails to start', async () => {
+		fake.overseerId = 'o1';
+		fake.sessions.set('o1', session('o1'));
+		fake.context = 70_000;
+		fake.created = null as unknown as { prompt: string }[];
+		noteOverseer(run(), 'error');
+		await vi.waitFor(() => expect(fake.sent).toEqual([{ id: 'o1', text: expect.stringContaining('error at implement') }]));
+		expect(fake.deleted).toEqual([]);
 	});
 });

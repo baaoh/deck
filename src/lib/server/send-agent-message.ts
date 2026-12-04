@@ -8,6 +8,7 @@ import { issueContextWarning, issuePromptContext, wantsIssueContext } from './is
 import { imageKindError, parseImages } from './message-core';
 import { skillInvocation } from '$lib/skills-core';
 import { skillCatalogue } from './skills-catalogue';
+import { markOverseerTouched, overseerId } from './workflow-store';
 
 // Expand a template's [tokens]. Rich issue tokens fetch the attached issues'
 // context first; when that fetch comes back short, the transcript says so
@@ -41,6 +42,8 @@ export async function sendAgentMessage(session: DeckSession, body: Record<string
 	const meta = typeof body.answersFor === 'string'
 		? { answersFor: body.answersFor, answers: Array.isArray(body.answers) ? body.answers : undefined, voice }
 		: voice && { voice };
+	// deck's own notes to the overseer go through agentSend directly; this path is a person.
+	if (session.id === overseerId()) markOverseerTouched();
 	try {
 		updateSession(session.id, { lastActiveAt: Date.now() });
 	} catch (err) {

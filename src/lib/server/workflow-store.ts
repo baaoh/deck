@@ -16,6 +16,8 @@ const WORKFLOWS_FILE = 'workflows.json';
 interface RunsFile {
 	runs: WorkflowRun[];
 	overseerId?: string;
+	// A person posted in the overseer session: rotation stops reusing it but keeps it.
+	overseerTouched?: boolean;
 }
 
 // Survives HMR in dev so the runner and the routes share one copy.
@@ -26,7 +28,7 @@ function state(): RunsFile {
 		const raw = readJson<Partial<RunsFile>>(RUNS_FILE, {});
 		const now = Date.now();
 		const runs = Array.isArray(raw.runs) ? raw.runs.map((r) => normalizeRun(r, now)) : [];
-		g.__deckRuns = { runs, overseerId: raw.overseerId };
+		g.__deckRuns = { runs, overseerId: raw.overseerId, overseerTouched: raw.overseerTouched };
 	}
 	return g.__deckRuns;
 }
@@ -65,6 +67,17 @@ export function overseerId(): string | undefined {
 
 export function setOverseerId(id: string | undefined): void {
 	state().overseerId = id;
+	state().overseerTouched = undefined;
+	persist();
+}
+
+export function overseerTouched(): boolean {
+	return !!state().overseerTouched;
+}
+
+export function markOverseerTouched(): void {
+	if (state().overseerTouched) return;
+	state().overseerTouched = true;
 	persist();
 }
 

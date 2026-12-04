@@ -1896,3 +1896,13 @@ export function normalizeRun(raw: WorkflowRun, now: number): WorkflowRun {
 	if (!isFinished(run) && !currentStep(run)) blockRun(run, run.phase, `The workflow has no step "${run.phase}" any more.`, now);
 	return run;
 }
+
+// The overseer is one session that would otherwise live forever, its context
+// growing with every note. Past a day, or past this much context, it starts
+// over in a fresh session: its state lives in the runs, not in its history.
+export const OVERSEER_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+export const OVERSEER_MAX_CONTEXT = 60_000;
+
+export function overseerStale(createdAt: number, contextUsed: number, now: number): boolean {
+	return now - createdAt > OVERSEER_MAX_AGE_MS || contextUsed > OVERSEER_MAX_CONTEXT;
+}
