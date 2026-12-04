@@ -18,6 +18,7 @@ import { findModelProfile, resolveModelArg } from './model-profiles';
 import { sessionAccountEnv } from './accounts';
 import { sessionEnv } from './accounts-core';
 import { isFlagSafe } from './agents/args';
+import { leanSettingsJson, phaseBrief } from './phase-context';
 import { AGENT_BINARIES } from './agents/binaries';
 import { spawnAgent } from './agents/spawn';
 import { resultEvent } from './agents/events';
@@ -220,7 +221,8 @@ function reportCrash(id: string, text: string) {
 }
 
 // `agent`: a remote session through the deck agent, which supplies --mcp-config.
-function claudeArgs(id: string, session: DeckSession, agent = false): string[] {
+// `configDir`: the session account's CLAUDE_CONFIG_DIR, for a lean session's settings.
+function claudeArgs(id: string, session: DeckSession, agent = false, configDir?: string): string[] {
 	const args = [
 		'--input-format', 'stream-json',
 		'--output-format', 'stream-json',
@@ -258,16 +260,18 @@ function claudeArgs(id: string, session: DeckSession, agent = false): string[] {
 	);
 	// Files written on the host don't reach deck's .deck/out.
 	if (agent) return [...args, '--append-system-prompt', `${ASK_PROMPT}\n\n${WATCH_PROMPT}`];
-	args.push(
-		'--append-system-prompt', `${ASK_PROMPT}\n\n${FILES_PROMPT}\n\n${WATCH_PROMPT}`,
-		...deckMcpArgs(id, session)
-	);
-	return args;
-}
-
-// A lean session (a workflow phase) loads deck's server and none of the user's.
-function deckMcpArgs(id: string, session: DeckSession): string[] {
-	return session.leanMcp ? ['--mcp-config', mcpConfigFile(id), '--strict-mcp-config'] : ['--mcp-config', mcpConfigFile(id)];
+	const prompt = `${ASK_PROMPT}\n\n${FILES_PROMPT}\n\n${WATCH_PROMPT}`;
+	if (!session.leanMcp) return [...args, '--append-system-prompt', prompt, '--mcp-config', mcpConfigFile(id)];
+	// A lean session (a workflow phase) loads deck's MCP server and none of the
+	// user's, none of their plugins or unused skills, and the phase brief in
+	// place of their global CLAUDE.md (see phase-context-core.ts).
+	const brief = phaseBrief();
+	return [
+		...args,
+		'--append-system-prompt', brief ? `${prompt}\n\n${brief}` : prompt,
+		'--mcp-config', mcpConfigFile(id), '--strict-mcp-config',
+		'--settings', leanSettingsJson(configDir)
+	];
 }
 
 async function spawnClaude(id: string, session: DeckSession, profileEnv?: Record<string, string>): Promise<ChildProcess> {
@@ -277,7 +281,7 @@ async function spawnClaude(id: string, session: DeckSession, profileEnv?: Record
 	// Throws when the session's account can't run, which reports as a crash
 	// with the reason instead of starting under the default login.
 	const account = await sessionAccountEnv(session.account);
-	return spawnAgent(AGENT_BINARIES.claude, claudeArgs(id, session), {
+	return spawnAgent(AGENT_BINARIES.claude, claudeArgs(id, session, false, account?.CLAUDE_CONFIG_DIR), {
 		cwd: session.cwd,
 		env: agentEnv(id, session.cwd, sessionEnv(account, profileEnv)),
 		stdio: ['pipe', 'pipe', 'pipe']
