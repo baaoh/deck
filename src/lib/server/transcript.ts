@@ -35,8 +35,11 @@ interface TranscriptIndex {
 }
 
 // Bounded LRU of per-session indexes. Each is small (one number per line) but an
-// unbounded map would pin every session ever opened in this process.
-const INDEX_CACHE_MAX = 64;
+// unbounded map would pin every session ever opened in this process. The cap
+// must stay well above the session count: the session list touches every
+// session in turn, so a cap below it evicts each index just before its next use
+// and every list call rescans every transcript from byte 0.
+const INDEX_CACHE_MAX = 512;
 const indexCache = new Map<string, TranscriptIndex>();
 
 function transcriptIndex(id: string): TranscriptIndex | null {
