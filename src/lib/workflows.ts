@@ -71,6 +71,11 @@ export interface WorkflowStep {
 	agent?: StepAgent;
 	repeatAgent?: StepAgent;
 	escalateAgent?: StepAgent;
+	// A skill step that carries on in the latest session of the named step
+	// instead of starting a fresh one (Fix inside the implementer's session), so
+	// it keeps that conversation's context. The step's agent picks the model the
+	// session switches to for this turn; a different agent kind starts fresh.
+	continues?: string;
 	gate: StepGate;
 	// The step to go to when the gate passes, or DONE.
 	next: string;

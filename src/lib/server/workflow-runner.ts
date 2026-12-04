@@ -254,6 +254,20 @@ async function issueContextFor(run: WorkflowRun, step: WorkflowStep): Promise<co
 	return { issue: step.role === 'implement' ? issue : { ...issue, issueComments: '' } };
 }
 
+// A `continues` step's session, switched to this visit's model. The process is
+// freed first so the next message respawns claude with `--resume` and the new
+// `--model`; the conversation carries over. Undefined starts a fresh session:
+// no earlier session, it is gone, or the agent kind differs.
+function continueSession(run: WorkflowRun, step: WorkflowStep, visit: PhaseVisit): DeckSession | undefined {
+	const id = core.continuedSession(run, step);
+	const prior = id ? getStoredSession(id) : undefined;
+	const agent = agentFields(projectOf(run), visit.agent ?? {});
+	if (!prior || prior.kind !== agent.kind || busy(prior)) return undefined;
+	agentRelease(prior.id);
+	const patch = { model: agent.model, effort: agent.effort, title: phaseTitle(run, step, visit) } as Partial<DeckSession>;
+	return updateSession(prior.id, patch);
+}
+
 async function startSkill(run: WorkflowRun, step: WorkflowStep, visit: PhaseVisit, epoch: number): Promise<void> {
 	const { unchanged, ...ctx } = step.role === 'review' ? await reviewContext(run, visit) : {};
 	if (stale(run, epoch)) return;
@@ -269,6 +283,16 @@ async function startSkill(run: WorkflowRun, step: WorkflowStep, visit: PhaseVisi
 		if (problem) return finish(run, epoch, { pass: false, block: { question: problem, kind: 'issue-size' } });
 		// Read once, before the first implement; one the issue lacked, implement writes.
 		if (!run.acceptance?.length) run.acceptance = core.acceptanceFromIssue(text);
+	}
+	const carried = continueSession(run, step, visit);
+	if (carried) {
+		visit.sessionId = carried.id;
+		run.status = 'running';
+		commit(run);
+		void issue
+			.then((extra) => agentSend(carried, core.phasePrompt(run, step, { ...ctx, ...extra })))
+			.catch((e) => console.error(`[deck] run ${run.id} dispatch failed:`, e));
+		return;
 	}
 	// Created idle and sent its prompt here, after the stale check, rather than
 	// by the create pipeline: a pause or cancel landing mid-spawn then leaves an

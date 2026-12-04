@@ -117,6 +117,7 @@ const stepSchema = z.object({
 	agent: agentSchema.optional(),
 	repeatAgent: agentSchema.optional(),
 	escalateAgent: agentSchema.optional(),
+	continues: z.string().optional(),
 	gate: z.enum(STEP_GATES),
 	next: z.string().min(1),
 	onFail: z.string().optional(),
@@ -142,6 +143,7 @@ function danglingTransition(def: WorkflowDef): string | null {
 		for (const target of [s.next, s.onFail]) {
 			if (target && target !== DONE && !ids.has(target)) return `${s.id} -> ${target}`;
 		}
+		if (s.continues && !ids.has(s.continues)) return `${s.id} continues ${s.continues}`;
 	}
 	return null;
 }
@@ -415,6 +417,14 @@ export function agentFor(run: WorkflowRun, step: WorkflowStep): StepAgent {
 	if (step.role === 'fix' && run.escalations.implementer && step.escalateAgent) return step.escalateAgent;
 	if (visitsOf(run, step.id).length > 0 && step.repeatAgent) return step.repeatAgent;
 	return step.agent ?? {};
+}
+
+// The session a `continues` step carries on in: the latest one the named step
+// ran, unless someone took it over by hand. Undefined starts a fresh session.
+export function continuedSession(run: WorkflowRun, step: WorkflowStep): string | undefined {
+	if (!step.continues) return undefined;
+	const prior = visitsOf(run, step.continues).filter((v) => v.sessionId).at(-1);
+	return prior && !prior.humanTouched ? prior.sessionId : undefined;
 }
 
 // Open a visit to `stepId` and make it the run's phase. A feedback step starts

@@ -1453,3 +1453,38 @@ describe('fixing leftover findings', () => {
 		await expect(runner.runAction(run.id, 'fix-findings', {})).rejects.toMatchObject({ status: 409 });
 	});
 });
+
+describe('a fix that continues the implement session', () => {
+	beforeEach(() => {
+		const dev = BUILTIN_WORKFLOWS.find((w) => w.id === 'dev')!;
+		const steps = dev.steps.map((s) => (s.role === 'fix' ? { ...s, continues: 'implement', agent: { kind: 'claude' as const, model: 'sonnet' } } : s));
+		fake.workflows = { workflows: [{ ...dev, steps }] };
+	});
+
+	it("sends the fix to the implementer's session on the fix model, then a fresh review", async () => {
+		const run = await start();
+		const implement = run.visits.at(-1)!.sessionId!;
+		await finishTurn(run); // implement -> verify -> review
+		fake.sessions.get(implement)!.status = 'idle';
+		await finishTurn(run, findings(1)); // a blocker -> fix
+		expect(run.phase).toBe('fix');
+		expect(run.visits.at(-1)!.sessionId).toBe(implement);
+		expect(fake.sessions.get(implement)).toMatchObject({ model: 'sonnet', title: '#7 · Fix' });
+		expect(fake.sent.at(-1)).toMatchObject({ id: implement });
+		expect(fake.sent.at(-1)!.text).toMatch(/^\/dev-workflow /);
+		expect(fake.created).toHaveLength(2);
+		await finishTurn(run); // fix -> verify -> review round 2, a new session
+		expect(run.phase).toBe('review');
+		expect(run.visits.at(-1)!.sessionId).not.toBe(implement);
+	});
+
+	it('starts a fresh fix session when the implementer is still busy', async () => {
+		const run = await start();
+		const implement = run.visits.at(-1)!.sessionId!;
+		await finishTurn(run);
+		await finishTurn(run, findings(1)); // the fake implement session still reads as running
+		expect(run.phase).toBe('fix');
+		expect(run.visits.at(-1)!.sessionId).not.toBe(implement);
+		expect(fake.created.at(-1)).toMatchObject({ model: 'sonnet' });
+	});
+});

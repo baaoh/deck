@@ -6,6 +6,7 @@ import {
 	agentFor,
 	beginVisit,
 	blockerCount,
+	continuedSession,
 	capDiff,
 	deltaRanges,
 	detectVerifyCommand,
@@ -1240,5 +1241,25 @@ describe('slowPhases', () => {
 		run.visits.at(-1)!.endedAt = undefined;
 		run.status = 'blocked';
 		expect(slowPhases([run], NOW + 3 * patience, last, patience)).toEqual([]);
+	});
+});
+
+describe('a step that continues an earlier session', () => {
+	it('rejects a workflow whose step continues one that does not exist', () => {
+		const steps = [{ id: 'implement', label: 'Implement', role: 'implement', skill: 'x', gate: 'turn', next: 'done', continues: 'nowhere' }];
+		const { problems } = resolveWorkflows({ workflows: [{ id: 'w', name: 'W', category: 'dev', steps }] });
+		expect(problems[0]).toContain('implement continues nowhere');
+	});
+
+	it("picks the named step's latest session, and none once a person took it over", () => {
+		const run = devRun();
+		const fix = { ...run.steps.find((s) => s.role === 'fix')!, continues: 'implement' };
+		expect(continuedSession(run, fix)).toBeUndefined();
+		run.visits[0].sessionId = 'c_impl1';
+		beginVisit(run, 'implement', NOW).sessionId = 'c_impl2';
+		expect(continuedSession(run, fix)).toBe('c_impl2');
+		run.visits.at(-1)!.humanTouched = true;
+		expect(continuedSession(run, fix)).toBeUndefined();
+		expect(continuedSession(run, { ...fix, continues: undefined })).toBeUndefined();
 	});
 });
