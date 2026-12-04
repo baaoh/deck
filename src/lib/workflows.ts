@@ -191,6 +191,9 @@ export interface PhaseVisit {
 	tests?: VerifyTests;
 	// A person drove this phase's session during a take-over.
 	humanTouched?: boolean;
+	// The phase's verdict, held while its session compacts before a later step
+	// continues it; the compaction turn's end hands it on.
+	heldResult?: unknown;
 	// Review rounds 2+: the ranges that changed since the last round, which bound
 	// where a new blocker may be raised.
 	delta?: string[];

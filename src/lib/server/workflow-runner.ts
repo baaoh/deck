@@ -17,7 +17,8 @@ import { agentFields } from './automation-core';
 import { agentInterrupt, agentRelease, agentSend, agentTurnRunning } from './agents/dispatch';
 import { getStoredSession, listProjects, listStoredSessions, updateProject, updateSession } from './store';
 import { hasPendingAsk } from './ask';
-import { sessionLastResult, sessionTurnErrors } from './transcript';
+import { sessionLastResult, sessionTurnErrors, transcriptContext } from './transcript';
+import { compactCommand } from '$lib/context-core';
 import { notify } from './push';
 import { createWorktree, fetchPullRef, originRepo } from './git';
 import { projectForPath, resolveWithinProjects } from './confine';
@@ -449,10 +450,28 @@ async function onTurnEnd(sessionId: string, subtype: string): Promise<void> {
 	if (!run || run.status !== 'running') return;
 	const step = core.currentStep(run)!;
 	const epoch = run.epoch;
+	const visit = openVisit(run)!;
+	// The compaction turn ended: the phase's own verdict, held for it, goes on.
+	if (visit.heldResult) {
+		const held = visit.heldResult as core.GateResult;
+		delete visit.heldResult;
+		return finish(run, epoch, held);
+	}
 	const result = await evaluate(run, step, sessionId, subtype);
 	// A pause landed while the gate ran: keep the turn for the resume to settle.
 	// (re-read: the await may have changed it)
 	if (store.getRun(run.id)?.status === 'paused' && openVisit(run)?.sessionId === sessionId) return notePausedEnd(run, subtype);
+	const session = getStoredSession(sessionId);
+	if (session && !stale(run, epoch) && core.compactsBeforeHandoff(run, step, result, transcriptContext(sessionId).used)) {
+		visit.heldResult = result;
+		commit(run);
+		try {
+			return await agentSend(session, compactCommand());
+		} catch (e) {
+			delete visit.heldResult;
+			console.error(`[deck] run ${run.id} compaction failed:`, e);
+		}
+	}
 	await finish(run, epoch, result);
 }
 

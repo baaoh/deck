@@ -427,6 +427,17 @@ export function continuedSession(run: WorkflowRun, step: WorkflowStep): string |
 	return prior && !prior.humanTouched ? prior.sessionId : undefined;
 }
 
+// Context above which a session is compacted before another step continues it.
+// The next model would otherwise load the whole uncached conversation, and a
+// Sonnet fix then pays to re-read it on every turn.
+export const HANDOFF_COMPACT_TOKENS = 80_000;
+
+// Whether a passed phase compacts before handing its session on: some step
+// continues it and its context is big enough to be worth a summary.
+export function compactsBeforeHandoff(run: WorkflowRun, step: WorkflowStep, result: GateResult, used: number): boolean {
+	return result.pass && used > HANDOFF_COMPACT_TOKENS && run.steps.some((s) => s.continues === step.id);
+}
+
 // Open a visit to `stepId` and make it the run's phase. A feedback step starts
 // out waiting on the reviewer rather than running.
 export function beginVisit(run: WorkflowRun, stepId: string, now: number): PhaseVisit {

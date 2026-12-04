@@ -13,6 +13,7 @@ const fake = vi.hoisted(() => ({
 	sessions: new Map<string, DeckSession>(),
 	created: [] as Record<string, unknown>[],
 	lastResult: new Map<string, string>(),
+	context: new Map<string, number>(),
 	turnErrors: new Map<string, string>(),
 	sent: [] as { id: string; text: string }[],
 	interrupted: [] as string[],
@@ -102,7 +103,8 @@ vi.mock('./agents/dispatch', () => ({
 vi.mock('./ask', () => ({ hasPendingAsk: () => false }));
 vi.mock('./transcript', () => ({
 	sessionLastResult: (id: string) => fake.lastResult.get(id) ?? null,
-	sessionTurnErrors: (id: string) => fake.turnErrors.get(id) ?? ''
+	sessionTurnErrors: (id: string) => fake.turnErrors.get(id) ?? '',
+	transcriptContext: (id: string) => ({ used: fake.context.get(id) ?? 0, window: 0 })
 }));
 vi.mock('./push', () => ({
 	notify: (p: Record<string, unknown>) => void fake.notified.push(p)
@@ -258,6 +260,7 @@ beforeEach(() => {
 	fake.sessions.clear();
 	fake.created = [];
 	fake.lastResult.clear();
+	fake.context.clear();
 	fake.turnErrors.clear();
 	fake.sent = [];
 	fake.interrupted = [];
@@ -1476,6 +1479,27 @@ describe('a fix that continues the implement session', () => {
 		await finishTurn(run); // fix -> verify -> review round 2, a new session
 		expect(run.phase).toBe('review');
 		expect(run.visits.at(-1)!.sessionId).not.toBe(implement);
+	});
+
+	it('compacts a big implement session before handing it on, then goes on with its verdict', async () => {
+		const run = await start();
+		const implement = run.visits.at(-1)!.sessionId!;
+		fake.context.set(implement, 150_000);
+		await finishTurn(run, 'implemented'); // passes, but compacts first
+		expect(run.phase).toBe('implement');
+		expect(fake.sent.at(-1)).toMatchObject({ id: implement });
+		expect(fake.sent.at(-1)!.text).toMatch(/^\/compact /);
+		await finishTurn(run, 'compacted'); // the compaction ends -> verify -> review
+		expect(run.phase).toBe('review');
+		expect(run.visits.find((v) => v.step === 'implement')?.heldResult).toBeUndefined();
+	});
+
+	it('hands a small implement session on without compacting', async () => {
+		const run = await start();
+		fake.context.set(run.visits.at(-1)!.sessionId!, 40_000);
+		await finishTurn(run);
+		expect(run.phase).toBe('review');
+		expect(fake.sent.some((m) => m.text.startsWith('/compact'))).toBe(false);
 	});
 
 	it('starts a fresh fix session when the implementer is still busy', async () => {
