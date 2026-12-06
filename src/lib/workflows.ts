@@ -76,6 +76,10 @@ export interface WorkflowStep {
 	// it keeps that conversation's context. The step's agent picks the model the
 	// session switches to for this turn; a different agent kind starts fresh.
 	continues?: string;
+	// A command run in the worktree before the step starts: exit 0 skips the
+	// step and goes on to `next` (a review skipped for a small change). Any
+	// other exit runs the step as usual.
+	skipIf?: string;
 	gate: StepGate;
 	// The step to go to when the gate passes, or DONE.
 	next: string;

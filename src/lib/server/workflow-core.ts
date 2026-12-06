@@ -118,6 +118,7 @@ const stepSchema = z.object({
 	repeatAgent: agentSchema.optional(),
 	escalateAgent: agentSchema.optional(),
 	continues: z.string().optional(),
+	skipIf: z.string().optional(),
 	gate: z.enum(STEP_GATES),
 	next: z.string().min(1),
 	onFail: z.string().optional(),
@@ -1097,6 +1098,10 @@ export function advance(run: WorkflowRun, result: GateResult, now: number): Effe
 		return effect;
 	}
 	run.failures[step.id] = 0;
+	if (result.skipped && step.skipIf) {
+		decide(run, step.id, 'skip', result.detail ?? 'skip condition met', now);
+		return goTo(run, step.next, now);
+	}
 	return (HANDLERS[step.role] ?? passOrFail)(run, step, result, now);
 }
 

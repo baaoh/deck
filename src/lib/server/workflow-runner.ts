@@ -129,10 +129,21 @@ async function enter(run: WorkflowRun, stepId: string): Promise<void> {
 	const visit = core.beginVisit(run, stepId, Date.now());
 	commit(run);
 	try {
+		if (step.skipIf && (await skipped(run, step.skipIf, epoch))) return;
 		await startStep(run, step, visit, epoch);
 	} catch (e) {
 		await finish(run, epoch, { pass: false, error: message(e) });
 	}
+}
+
+// Run a step's skip condition; true when the run should not start the step.
+async function skipped(run: WorkflowRun, command: string, epoch: number): Promise<boolean> {
+	const { code, output } = await trackedVerify(run, command);
+	if (stale(run, epoch)) return true;
+	if (code !== 0) return false;
+	const why = output.trim().split('\n').at(-1) || command;
+	await finish(run, epoch, { pass: true, skipped: true, detail: `skipped: ${why}` });
+	return true;
 }
 
 function startStep(run: WorkflowRun, step: WorkflowStep, visit: PhaseVisit, epoch: number): Promise<void> {

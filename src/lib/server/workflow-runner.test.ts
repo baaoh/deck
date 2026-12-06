@@ -1457,6 +1457,34 @@ describe('fixing leftover findings', () => {
 	});
 });
 
+describe('a step with a skip condition', () => {
+	beforeEach(() => {
+		const dev = BUILTIN_WORKFLOWS.find((w) => w.id === 'dev')!;
+		const steps = dev.steps.map((s) => (s.role === 'review' ? { ...s, skipIf: 'small-change' } : s));
+		fake.workflows = { workflows: [{ ...dev, steps }] };
+	});
+
+	it('skips the review when the command exits 0 and goes on to its next step', async () => {
+		fake.verifyResults = [{ code: 0, output: 'ok' }, { code: 0, output: '12 lines, no sensitive paths' }];
+		const run = await start();
+		await finishTurn(run); // implement -> verify -> review skipped -> pr
+		expect(fake.verifyCommands.at(-1)).toBe('small-change');
+		const review = run.visits.find((v) => v.step === 'review')!;
+		expect(review).toMatchObject({ result: 'skipped', detail: 'skipped: 12 lines, no sensitive paths' });
+		expect(review.sessionId).toBeUndefined();
+		expect(run.phase).toBe('pr');
+		expect(run.decisions.at(-1)).toMatchObject({ step: 'review', action: 'skip' });
+	});
+
+	it('runs the review when the command exits non-zero', async () => {
+		fake.verifyResults = [{ code: 0, output: 'ok' }, { code: 1, output: 'touches auth' }];
+		const run = await start();
+		await finishTurn(run);
+		expect(run.phase).toBe('review');
+		expect(run.visits.at(-1)!.sessionId).toBeDefined();
+	});
+});
+
 describe('a fix that continues the implement session', () => {
 	beforeEach(() => {
 		const dev = BUILTIN_WORKFLOWS.find((w) => w.id === 'dev')!;
