@@ -3,6 +3,7 @@ import {
 	BUILTIN_WORKFLOWS,
 	OVERSEER_MAX_AGE_MS,
 	OVERSEER_MAX_CONTEXT,
+	OVERSEER_MIN_AGE_MS,
 	overseerStale,
 	acceptDismissal,
 	advance,
@@ -1276,6 +1277,12 @@ describe('overseerStale', () => {
 		expect(overseerStale(now - OVERSEER_MAX_AGE_MS - 1, 0, now)).toBe(true);
 	});
 	it('replaces one past the context limit', () => {
-		expect(overseerStale(now, OVERSEER_MAX_CONTEXT + 1, now)).toBe(true);
+		expect(overseerStale(now - OVERSEER_MIN_AGE_MS - 1, OVERSEER_MAX_CONTEXT + 1, now)).toBe(true);
+	});
+	it('never replaces one younger than the minimum age, whatever its context', () => {
+		expect(overseerStale(now - 60_000, OVERSEER_MAX_CONTEXT + 1, now)).toBe(false);
+	});
+	it('keeps a fresh overseer whose starting context is ~80k', () => {
+		expect(overseerStale(now - OVERSEER_MIN_AGE_MS - 1, 80_000, now)).toBe(false);
 	});
 });

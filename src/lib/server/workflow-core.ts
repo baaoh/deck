@@ -1905,9 +1905,14 @@ export function normalizeRun(raw: WorkflowRun, now: number): WorkflowRun {
 // The overseer is one session that would otherwise live forever, its context
 // growing with every note. Past a day, or past this much context, it starts
 // over in a fresh session: its state lives in the runs, not in its history.
+// A fresh overseer already holds ~80k (tools, skills, CLAUDE.md), so the context
+// limit sits well above that, and a session younger than an hour is never
+// replaced: a limit below the starting context must not spawn one per note.
 export const OVERSEER_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-export const OVERSEER_MAX_CONTEXT = 60_000;
+export const OVERSEER_MIN_AGE_MS = 60 * 60 * 1000;
+export const OVERSEER_MAX_CONTEXT = 150_000;
 
 export function overseerStale(createdAt: number, contextUsed: number, now: number): boolean {
-	return now - createdAt > OVERSEER_MAX_AGE_MS || contextUsed > OVERSEER_MAX_CONTEXT;
+	const age = now - createdAt;
+	return age > OVERSEER_MIN_AGE_MS && (age > OVERSEER_MAX_AGE_MS || contextUsed > OVERSEER_MAX_CONTEXT);
 }

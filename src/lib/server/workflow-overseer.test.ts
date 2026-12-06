@@ -110,9 +110,9 @@ describe('the overseer', () => {
 
 	it('moves to a fresh session when the context is too big, hands over, and deletes the old one', async () => {
 		fake.overseerId = 'o1';
-		fake.sessions.set('o1', session('o1'));
+		fake.sessions.set('o1', { ...session('o1'), createdAt: Date.now() - 2 * 60 * 60 * 1000 });
 		fake.sessions.set('o2', session('o2'));
-		fake.context = 70_000;
+		fake.context = 200_000;
 		noteOverseer(run(), 'blocked');
 		await vi.waitFor(() => expect(fake.deleted).toEqual(['o1']));
 		expect(fake.overseerId).toBe('o2');
