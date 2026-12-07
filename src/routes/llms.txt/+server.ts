@@ -1176,6 +1176,22 @@ agent exactly as the timer would. While the session's turn is running it fires
 when the turn ends. Returns the watch, unchanged if it had already ended. 404
 when unknown.
 
+## Usage
+
+### GET /api/agent/usage
+
+The weekly plan limit for the Usage page, read from the JSON file an outside
+usage watcher writes (\`DECK_USAGE_FILE\`): \`{ "configured", "week"? }\`, where
+\`week\` is \`{ "updated", "reset", "start", "pct", "hist": [[seconds, percent]],
+"hourCost", "sessions": [{ "uuid", "dir", "label", "cost", "sessions", "deckId"? }] }\`.
+\`configured\` is false when the variable is unset; \`week\` is null when the file
+can't be read.
+
+### POST /api/agent/usage
+
+\`{ "title", "body"? }\`: the watcher's alert, pushed to every subscribed device
+and opening the Usage page.
+
 ## Issue sources
 
 Where a project's issues come from (\`GET /api/agent/issues\`): a GitHub repo,

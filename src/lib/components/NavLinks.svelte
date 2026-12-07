@@ -2,7 +2,7 @@
 	// The app's destinations in one of three shapes: header tabs on wider
 	// screens, a bottom bar on phones, and a menu list for the phone session
 	// page, whose composer owns the bottom of the screen.
-	import { Layers, Inbox, Workflow, Clock, Folders, Settings } from '@lucide/svelte';
+	import { Layers, Inbox, Workflow, Clock, Gauge, Folders, Settings } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { NAV_ITEMS, badgeText, isCurrent, navLabel, type NavId } from '$lib/nav-core';
 
@@ -17,6 +17,7 @@
 		inbox: Inbox,
 		runs: Workflow,
 		schedules: Clock,
+		usage: Gauge,
 		projects: Folders,
 		settings: Settings
 	};

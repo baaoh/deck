@@ -2,7 +2,7 @@
 // and where it shows. Node-free so the matching tests without a browser; the
 // icons and markup live in NavLinks.svelte.
 
-export type NavId = 'sessions' | 'inbox' | 'runs' | 'schedules' | 'projects' | 'settings';
+export type NavId = 'sessions' | 'inbox' | 'runs' | 'schedules' | 'usage' | 'projects' | 'settings';
 
 export interface NavItem {
 	id: NavId;
@@ -17,6 +17,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
 	{ id: 'inbox', label: 'Inbox', href: '/inbox', matches: ['/inbox'] },
 	{ id: 'runs', label: 'Runs', href: '/runs', matches: ['/runs'] },
 	{ id: 'schedules', label: 'Schedules', href: '/schedules', matches: ['/schedules'] },
+	{ id: 'usage', label: 'Usage', href: '/usage', matches: ['/usage'] },
 	{ id: 'projects', label: 'Projects', href: '/projects', matches: ['/projects'] },
 	{ id: 'settings', label: 'Settings', href: '/settings', matches: ['/settings'] }
 ];
@@ -45,7 +46,7 @@ export function isSessionPage(pathname: string): boolean {
 }
 
 // List pages share one max content width; the session page stays edge to edge.
-const CONTAINED: readonly string[] = ['/', '/inbox', '/runs', '/schedules', '/projects', '/settings'];
+const CONTAINED: readonly string[] = ['/', '/inbox', '/runs', '/schedules', '/usage', '/projects', '/settings'];
 
 export function isContained(pathname: string): boolean {
 	return CONTAINED.includes(pathname);
