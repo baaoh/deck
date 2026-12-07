@@ -4,7 +4,7 @@
 	// spent it. The data comes from an outside watcher (see api/agent/usage).
 	import { onMount } from 'svelte';
 	import { api, pollWhileVisible } from '$lib/workflow-view';
-	import { estimatedPct, paceView, type UsageWeek } from '$lib/usage-core';
+	import { estimatedPct, lastHourPoints, paceView, type UsageWeek } from '$lib/usage-core';
 	import { CircleCheck, Gauge, OctagonAlert, TriangleAlert } from '@lucide/svelte';
 
 	let week = $state<UsageWeek | null>(null);
@@ -12,6 +12,7 @@
 	let loaded = $state(false);
 	let loadError = $state('');
 	let showAll = $state(false);
+	let scope = $state<'week' | 'hour'>('week');
 	let now = $state(Date.now() / 1000);
 
 	async function load() {
@@ -31,9 +32,14 @@
 
 	const view = $derived(week ? paceView(week, now) : null);
 	const resetS = $derived(week?.reset ? Date.parse(week.reset) / 1000 : 0);
-	const totalCost = $derived(week ? week.sessions.reduce((s, r) => s + r.cost, 0) : 0);
-	const rows = $derived(week ? (showAll ? week.sessions : week.sessions.slice(0, 12)) : []);
-	const topCost = $derived(week?.sessions[0]?.cost ?? 1);
+	const hourPts = $derived(week ? lastHourPoints(week.hist, now) : null);
+	// The list shows the week or the last hour; the last hour's % splits the
+	// points used in that hour, and is left out until there is a reading that old.
+	const allRows = $derived(week ? (scope === 'hour' ? (week.hourSessions ?? []) : week.sessions) : []);
+	const totalCost = $derived(allRows.reduce((s, r) => s + r.cost, 0));
+	const scopePct = $derived(scope === 'hour' ? hourPts : (week?.pct ?? 0));
+	const rows = $derived(showAll ? allRows : allRows.slice(0, 12));
+	const topCost = $derived(allRows[0]?.cost ?? 1);
 
 	function when(s: number): string {
 		return new Date(s * 1000).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
@@ -129,7 +135,10 @@
 			<dl class="stats mt-3">
 				<div><dt>Even pace</dt><dd>{view.pace.toFixed(0)}%</dd></div>
 				<div><dt>Last 24h rate</dt><dd>{(view.slope * 86400).toFixed(1)}%/day</dd></div>
-				<div><dt>Last hour</dt><dd>{money(week.hourCost)}</dd></div>
+				<div>
+					<dt>Last hour</dt>
+					<dd>{hourPts != null ? `+${hourPts.toFixed(1)}% · ` : ''}{money(week.hourCost)}</dd>
+				</div>
 			</dl>
 
 			<svg
@@ -183,12 +192,17 @@
 
 		<section class="mb-6">
 			<div class="mb-2 flex items-baseline justify-between px-1">
-				<h2 class="text-xs font-semibold tracking-wide uppercase opacity-60">Sessions this week</h2>
+				<h2 class="text-xs font-semibold tracking-wide uppercase opacity-60">Sessions</h2>
 				<span class="text-xs opacity-60">{money(totalCost)} API-equivalent</span>
+			</div>
+			<div class="period join mb-2 w-full" role="group" aria-label="Period">
+				{#each [['week', 'This week'], ['hour', 'Last hour']] as const as [k, l] (k)}
+					<button class="btn join-item btn-sm flex-1" aria-pressed={scope === k} onclick={() => (scope = k)}>{l}</button>
+				{/each}
 			</div>
 			<ul class="card-surface session-rows">
 				{#each rows as r (r.uuid ?? r.dir)}
-					{@const share = estimatedPct(r.cost, totalCost, week.pct ?? 0)}
+					{@const share = scopePct != null ? estimatedPct(r.cost, totalCost, scopePct) : null}
 					<li>
 						<svelte:element this={r.deckId ? 'a' : 'div'} href={r.deckId ? `/s/${r.deckId}` : undefined} class="row">
 							<div class="min-w-0 flex-1">
@@ -199,20 +213,22 @@
 								<div class="bar"><i style="width: {Math.max(2, (r.cost / topCost) * 100)}%"></i></div>
 							</div>
 							<div class="nums">
-								<div class="text-sm font-semibold">{share < 1 ? share.toFixed(1) : share.toFixed(0)}%</div>
+								{#if share != null}<div class="text-sm font-semibold">{share < 1 ? share.toFixed(1) : share.toFixed(0)}%</div>{/if}
 								<div class="text-xs opacity-70">{money(r.cost)}</div>
 							</div>
 						</svelte:element>
 					</li>
+				{:else}
+					<li class="row text-sm opacity-60">Nothing spent{scope === 'hour' ? ' in the last hour' : ' yet'}</li>
 				{/each}
 			</ul>
-			{#if week.sessions.length > 12}
+			{#if allRows.length > 12}
 				<button class="btn btn-ghost btn-sm mt-2 w-full" onclick={() => (showAll = !showAll)}>
-					{showAll ? 'Show fewer' : `Show all ${week.sessions.length}`}
+					{showAll ? 'Show fewer' : `Show all ${allRows.length}`}
 				</button>
 			{/if}
 			<p class="mt-2 px-1 text-xs opacity-60">
-				% is estimated from each session's share of the week's cost; the plan reports only the total.
+				% is estimated from each session's share of the period's cost; the plan reports only the total.
 			</p>
 		</section>
 
@@ -222,7 +238,7 @@
 				<thead><tr><th>Time</th><th>Used</th></tr></thead>
 				<tbody>
 					{#each week.hist.slice().reverse() as [t, p], i (i)}
-						<tr><td>{when(t)}</td><td>{p.toFixed(0)}%</td></tr>
+						<tr><td>{when(t)}</td><td>{p.toFixed(1)}%</td></tr>
 					{/each}
 				</tbody>
 			</table>
@@ -409,6 +425,11 @@
 		height: 100%;
 		border-radius: 3px;
 		background: var(--bar);
+	}
+	.period .btn[aria-pressed='true'] {
+		background: var(--color-base-content);
+		border-color: var(--color-base-content);
+		color: var(--color-base-100);
 	}
 	.session-rows > li + li {
 		border-top: 1px solid color-mix(in oklab, currentColor 8%, transparent);

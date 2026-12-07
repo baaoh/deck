@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimatedPct, paceView, recentSlope, type UsageWeek } from './usage-core';
+import { estimatedPct, lastHourPoints, paceView, recentSlope, type UsageWeek } from './usage-core';
 
 const H = 3600;
 const start = 1_000_000;
@@ -61,5 +61,14 @@ describe('estimatedPct', () => {
 	it('splits the week percent by cost share', () => {
 		expect(estimatedPct(25, 100, 80)).toBe(20);
 		expect(estimatedPct(5, 0, 80)).toBe(0);
+	});
+});
+
+describe('lastHourPoints', () => {
+	it('compares the last reading with the newest one at least 50 minutes old', () => {
+		expect(lastHourPoints([[0, 10], [600, 11], [H, 12], [H + 600, 13]], H + 600)).toBeCloseTo(2);
+	});
+	it('is null without a reading that old', () => {
+		expect(lastHourPoints([[0, 10], [600, 11]], 600)).toBeNull();
 	});
 });

@@ -21,6 +21,7 @@ export interface UsageWeek {
 	hist: [number, number][]; // [seconds, percent]
 	hourCost: number;
 	sessions: UsageRow[];
+	hourSessions?: UsageRow[]; // the same rows, for the last hour's cost
 }
 
 export type PaceStatus = 'under' | 'ahead' | 'over';
@@ -62,6 +63,14 @@ export function paceView(week: UsageWeek, now: number): PaceView | null {
 	const status: PaceStatus =
 		hitAt != null && hitAt < reset ? 'over' : week.pct > pace ? 'ahead' : 'under';
 	return { pace, status, hitAt, slope };
+}
+
+// Weekly percent points used in the last hour: now against the newest reading
+// at least 50 minutes old (the watcher reads every 10). Null until there is one.
+export function lastHourPoints(hist: [number, number][], now: number): number | null {
+	const last = hist.at(-1);
+	const before = hist.findLast(([t]) => now - t >= 50 * 60);
+	return last && before ? Math.max(0, last[1] - before[1]) : null;
 }
 
 // A session's share of the weekly limit, estimated: the API reports only the
