@@ -2,6 +2,7 @@
 	import { systemMonitor } from '$lib/system-stats.svelte';
 	import { formatBytesShort, formatRate, level, scaleRates, sparkArea, sparkPoints } from '$lib/system-stats-core';
 	import ProcessesModal from './ProcessesModal.svelte';
+	import UsageMeter from './UsageMeter.svelte';
 
 	// CPU, memory, disk, GPU and network use of the machine deck runs on: each a
 	// number and a sparkline of the last three minutes. Tiny by design, for a
@@ -65,6 +66,7 @@
 </script>
 
 {#if rows.length}
+<div class="flex shrink-0 items-center gap-2 compact:gap-1.5">
 	<button
 		type="button"
 		class="flex shrink-0 cursor-pointer items-center gap-2 rounded text-[0.625rem] leading-none hover:opacity-80 compact:gap-1.5"
@@ -116,5 +118,7 @@
 			</div>
 		{/if}
 	</button>
+	<UsageMeter />
+</div>
 	<ProcessesModal open={showProcesses} onclose={() => (showProcesses = false)} />
 {/if}
