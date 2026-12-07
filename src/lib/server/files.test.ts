@@ -66,6 +66,22 @@ describe('resolveSessionFile', () => {
 		fs.truncateSync(huge, MAX_FILE_BYTES + 1);
 		expect(resolveSessionFile(session, huge)).toBeNull();
 	});
+
+	it("serves the session's own .deck/out when its cwd is not a project, and nothing else there", () => {
+		const home = { id: 'c_2', kind: 'claude', cwd: outside } as DeckSession;
+		fs.mkdirSync(path.join(outside, '.deck', 'out'), { recursive: true });
+		const shot = path.join(outside, '.deck', 'out', 'shot.png');
+		fs.writeFileSync(shot, 'png');
+		fs.symlinkSync(path.join(outside, 'secret.png'), path.join(outside, '.deck', 'out', 'link.png'));
+		expect(resolveSessionFile(home, shot)?.absolute).toBe(shot);
+		expect(resolveSessionFile(home, './.deck/out/shot.png')?.absolute).toBe(shot);
+		const fd = openServed(resolveSessionFile(home, shot)!);
+		expect(fd).not.toBeNull();
+		fs.closeSync(fd!);
+		expect(resolveSessionFile(home, path.join(outside, 'secret.png'))).toBeNull();
+		expect(resolveSessionFile(home, path.join(outside, '.deck', 'out', 'link.png'))).toBeNull();
+		expect(resolveSessionFile(session, shot)).toBeNull();
+	});
 });
 
 describe('openServed', () => {

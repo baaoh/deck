@@ -53,6 +53,13 @@ function projectRoots(): string[] {
 // passes the check, but operating on the original path would let the symlink
 // redirect a derived sink (e.g. createWorktree's <repo>-worktrees dir) out of
 // bounds.
+// The canonical form of `p` if it resolves inside `root`, else null.
+export function resolveWithin(p: string, root: string): string | null {
+	const real = canonical(p);
+	const r = canonical(root);
+	return real !== null && r !== null && within(real, r) ? real : null;
+}
+
 export function resolveWithinProjects(dir: string): string | null {
 	const real = canonical(dir);
 	if (real === null) return null;

@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import type { DeckSession } from '$lib/types';
 import { basename, isImagePath, mimeFor, scriptable, type FileInfo } from '$lib/files-core';
 import { MAX_EDIT_BYTES, checkEdit } from '$lib/file-edit-core';
-import { inSameProject, resolveWithinProjects } from './confine';
+import { inSameProject, resolveWithin, resolveWithinProjects } from './confine';
 
 // Files a session's messages mention, served back to the clients for previews
 // and downloads. A mention is resolved the way the agent meant it (home and
@@ -20,6 +20,7 @@ export const MAX_FILE_BYTES = 64 * 1024 * 1024;
 
 export interface ServedFile extends FileInfo {
 	absolute: string;
+	outDir?: string; // the session's .deck/out, also servable
 	mtimeMs: number;
 }
 
@@ -29,11 +30,19 @@ function expand(session: DeckSession, mention: string): string {
 	return path.isAbsolute(p) ? p : path.resolve(session.cwd, p);
 }
 
+// Inside a registered project, or in the session's own .deck/out, where deck
+// asks the agent to put what it makes for the user: a session whose cwd is not
+// a project (one in the home dir) can still show its screenshots.
+function servable(absolute: string, outDir?: string): string | null {
+	return resolveWithinProjects(absolute) ?? (outDir ? resolveWithin(absolute, outDir) : null);
+}
+
 // The file behind a mention, or null when it is missing, not a regular file,
-// too large, or outside the registered projects.
+// too large, or outside what servable() allows.
 export function resolveSessionFile(session: DeckSession, mention: string): ServedFile | null {
 	if (!mention || mention.includes('\0')) return null;
-	const absolute = resolveWithinProjects(expand(session, mention));
+	const outDir = path.join(session.cwd, '.deck', 'out');
+	const absolute = servable(expand(session, mention), outDir);
 	if (absolute === null) return null;
 	let stat: fs.Stats;
 	try {
@@ -49,6 +58,7 @@ export function resolveSessionFile(session: DeckSession, mention: string): Serve
 		mime: mimeFor(absolute),
 		image: isImagePath(absolute),
 		absolute,
+		outDir,
 		mtimeMs: stat.mtimeMs
 	};
 }
@@ -103,7 +113,7 @@ export function openServed(file: ServedFile): number | null {
 		return null;
 	}
 	const stat = fs.fstatSync(fd);
-	const still = resolveWithinProjects(file.absolute) === file.absolute ? fs.lstatSync(file.absolute, { throwIfNoEntry: false }) : undefined;
+	const still = servable(file.absolute, file.outDir) === file.absolute ? fs.lstatSync(file.absolute, { throwIfNoEntry: false }) : undefined;
 	if (stat.isFile() && stat.size <= MAX_FILE_BYTES && still?.ino === stat.ino && still.dev === stat.dev) return fd;
 	fs.closeSync(fd);
 	return null;

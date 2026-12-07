@@ -42,7 +42,7 @@ const ASK_PROMPT =
 // server/files.ts), so the agent is told where files for the user go: a
 // self-ignored folder in its cwd, never /tmp.
 const FILES_PROMPT =
-	'When you make a file for the user to look at (a screenshot, an export, a report), save it under `.deck/out/` in your working directory (create the folder with a `.gitignore` containing `*` if it is missing), not under /tmp, and give its absolute path in your reply: deck shows images inline and other files as downloads, but only for paths inside the project.';
+	'When you make a file for the user to look at (a screenshot, an export, a report), save it under `.deck/out/` in your working directory (create the folder with a `.gitignore` containing `*` if it is missing), not under /tmp, and give its absolute path in your reply: deck shows images inline and other files as downloads, but only for paths inside the project or that folder.';
 
 // Waiting in the shell dies with the process and is invisible in deck; a watch
 // survives restarts and shows in the session (issue #277).
