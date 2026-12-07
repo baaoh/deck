@@ -6,7 +6,8 @@
 
 	// CPU, memory, disk, GPU and network use of the machine deck runs on: each a
 	// number and a sparkline of the last three minutes. Tiny by design, for a
-	// header corner. Tapping it opens the process list.
+	// header corner. Tapping one opens the process list. On a phone the strip
+	// scrolls sideways when it doesn't fit, with disk, the least telling, last.
 	$effect(() => systemMonitor.use());
 
 	let showProcesses = $state(false);
@@ -16,6 +17,7 @@
 	const W = 36;
 	const H = 12;
 	const SVG_CLASS = 'h-3 w-9 overflow-visible compact:w-6';
+	const CELL_CLASS = 'flex shrink-0 snap-start cursor-pointer flex-col gap-0.5 rounded hover:opacity-80';
 	const LEVEL_CLASS = { ok: '', warn: 'text-warning', high: 'text-error' };
 
 	const rows = $derived.by(() => {
@@ -32,6 +34,7 @@
 			{
 				label: 'SSD',
 				short: 'D',
+				last: true,
 				history: systemMonitor.disk,
 				title: `Disk ${formatBytesShort(s.disk.used)} of ${formatBytesShort(s.disk.total)}`
 			},
@@ -45,7 +48,7 @@
 						}
 					]
 				: [])
-		].map((r) => {
+		].map((r: { label: string; short: string; history: number[]; title: string; last?: boolean }) => {
 			const value = r.history.at(-1) ?? 0;
 			return { ...r, value, cls: LEVEL_CLASS[level(value)] };
 		});
@@ -66,15 +69,13 @@
 </script>
 
 {#if rows.length}
-<div class="flex shrink-0 items-center gap-2 compact:gap-1.5">
-	<button
-		type="button"
-		class="flex shrink-0 cursor-pointer items-center gap-2 rounded text-[0.625rem] leading-none hover:opacity-80 compact:gap-1.5"
-		aria-label="Server load, show processes"
-		onclick={() => (showProcesses = true)}
-	>
+<div
+	class="flex min-w-0 snap-x snap-mandatory items-center gap-2 overflow-x-auto overscroll-x-contain py-1 text-[0.625rem] leading-none [scrollbar-width:none] compact:max-w-[11.5rem] compact:gap-1.5"
+	role="group"
+	aria-label="Server load"
+>
 		{#each rows as r (r.label)}
-			<div class="flex flex-col gap-0.5 {r.cls}" title={r.title} aria-label="{r.title}, {Math.round(r.value)}%">
+			<button type="button" class="{CELL_CLASS} {r.cls} {r.last ? 'compact:order-last' : ''}" title={r.title} aria-label="{r.title}, {Math.round(r.value)}%, show processes" onclick={() => (showProcesses = true)}>
 				<span class="flex justify-between gap-1 tabular-nums">
 					<span class="opacity-60"><span class="compact:hidden">{r.label}</span><span class="roomy:hidden">{r.short}</span></span>
 					<span class="font-semibold">{Math.round(r.value)}%</span>
@@ -93,10 +94,10 @@
 						opacity="0.85"
 					/>
 				</svg>
-			</div>
+			</button>
 		{/each}
 		{#if net}
-			<div class="flex flex-col gap-0.5" title={net.title} aria-label={net.title}>
+			<button type="button" class={CELL_CLASS} title={net.title} aria-label="{net.title}, show processes" onclick={() => (showProcesses = true)}>
 				<span class="flex justify-between gap-1 tabular-nums">
 					<span class="opacity-60"><span class="compact:hidden">NET</span><span class="roomy:hidden">N</span></span>
 					<span class="font-semibold">{formatRate(net.value)}</span>
@@ -115,9 +116,8 @@
 						opacity="0.85"
 					/>
 				</svg>
-			</div>
+			</button>
 		{/if}
-	</button>
 	<UsageMeter />
 </div>
 	<ProcessesModal open={showProcesses} onclose={() => (showProcesses = false)} />

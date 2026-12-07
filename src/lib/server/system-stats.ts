@@ -80,7 +80,6 @@ function network(): SystemStats['net'] {
 let gpuLatest: SystemStats['gpu'] = null;
 let gpuMissing = false;
 let gpuBusy = false;
-let gpuSeen = false;
 
 function refreshGpu() {
 	if (gpuMissing || gpuBusy) return;
@@ -91,8 +90,7 @@ function refreshGpu() {
 		{ timeout: 2000 },
 		(err, stdout) => {
 			gpuBusy = false;
-			({ gpu: gpuLatest, giveUp: gpuMissing } = nvidiaSmiResult(err, stdout, gpuSeen));
-			gpuSeen ||= !!gpuLatest;
+			({ gpu: gpuLatest, giveUp: gpuMissing } = nvidiaSmiResult(err, stdout));
 		}
 	);
 }

@@ -33,7 +33,7 @@
 
 {#if week?.pct != null && view}
 	{@const title = `Weekly plan limit ${Math.round(week.pct)}%, even pace ${Math.round(view.pace)}%`}
-	<a href="/usage" class="flex shrink-0 flex-col gap-0.5 text-[0.625rem] leading-none hover:opacity-80 {CLASS[view.status]}" {title} aria-label={title}>
+	<a href="/usage" class="flex shrink-0 snap-start flex-col gap-0.5 text-[0.625rem] leading-none hover:opacity-80 {CLASS[view.status]}" {title} aria-label={title}>
 		<span class="flex justify-between gap-1 tabular-nums">
 			<span class="opacity-60"><span class="compact:hidden">WEEK</span><span class="roomy:hidden">W</span></span>
 			<span class="font-semibold">{Math.round(week.pct)}%</span>

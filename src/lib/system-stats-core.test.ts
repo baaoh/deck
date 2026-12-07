@@ -113,14 +113,11 @@ describe('gpu', () => {
 		expect(parseNvidiaSmi('')).toBeNull();
 	});
 
-	it('stops asking when nvidia-smi is missing or finds no card, not after a timeout', () => {
+	it('stops asking only when nvidia-smi is missing', () => {
 		expect(nvidiaSmiResult({ code: 'ENOENT' }, '')).toEqual({ gpu: null, giveUp: true });
 		expect(nvidiaSmiResult({ code: 'ETIMEDOUT' }, '')).toEqual({ gpu: null, giveUp: false });
-		expect(nvidiaSmiResult(null, 'No devices were found')).toEqual({ gpu: null, giveUp: true });
-		expect(nvidiaSmiResult(null, '5, 100, 1024').giveUp).toBe(false);
-	});
-
-	it('keeps asking after an unreadable answer once a card was read', () => {
-		expect(nvidiaSmiResult(null, '[N/A], 100, 1024', true)).toEqual({ gpu: null, giveUp: false });
+		expect(nvidiaSmiResult(null, 'No devices were found')).toEqual({ gpu: null, giveUp: false });
+		expect(nvidiaSmiResult(null, '[N/A], 100, 1024')).toEqual({ gpu: null, giveUp: false });
+		expect(nvidiaSmiResult(null, '5, 100, 1024').gpu?.util).toBe(5);
 	});
 });
