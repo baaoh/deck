@@ -22,6 +22,10 @@ export interface UsageWeek {
 	hourCost: number;
 	sessions: UsageRow[];
 	hourSessions?: UsageRow[]; // the same rows, for the last hour's cost
+	// Cost per project: a Run's worktree counts toward its repo, and every
+	// session is summed, also those too small to be listed one by one.
+	projects?: UsageRow[];
+	hourProjects?: UsageRow[];
 }
 
 export type PaceStatus = 'under' | 'ahead' | 'over';

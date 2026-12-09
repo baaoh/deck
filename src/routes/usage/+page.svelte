@@ -13,6 +13,7 @@
 	let loadError = $state('');
 	let showAll = $state(false);
 	let scope = $state<'week' | 'hour'>('week');
+	let group = $state<'session' | 'project'>('session');
 	let now = $state(Date.now() / 1000);
 
 	async function load() {
@@ -35,7 +36,11 @@
 	const hourPts = $derived(week ? lastHourPoints(week.hist, now) : null);
 	// The list shows the week or the last hour; the last hour's % splits the
 	// points used in that hour, and is left out until there is a reading that old.
-	const allRows = $derived(week ? (scope === 'hour' ? (week.hourSessions ?? []) : week.sessions) : []);
+	const allRows = $derived.by(() => {
+		if (!week) return [];
+		if (group === 'project') return (scope === 'hour' ? week.hourProjects : week.projects) ?? [];
+		return scope === 'hour' ? (week.hourSessions ?? []) : week.sessions;
+	});
 	const totalCost = $derived(allRows.reduce((s, r) => s + r.cost, 0));
 	const scopePct = $derived(scope === 'hour' ? hourPts : (week?.pct ?? 0));
 	const rows = $derived(showAll ? allRows : allRows.slice(0, 12));
@@ -192,12 +197,17 @@
 
 		<section class="mb-6">
 			<div class="mb-2 flex items-baseline justify-between px-1">
-				<h2 class="text-xs font-semibold tracking-wide uppercase opacity-60">Sessions</h2>
+				<h2 class="text-xs font-semibold tracking-wide uppercase opacity-60">{group === 'project' ? 'Projects' : 'Sessions'}</h2>
 				<span class="text-xs opacity-60">{money(totalCost)} API-equivalent</span>
 			</div>
 			<div class="period join mb-2 w-full" role="group" aria-label="Period">
 				{#each [['week', 'This week'], ['hour', 'Last hour']] as const as [k, l] (k)}
 					<button class="btn join-item btn-sm flex-1" aria-pressed={scope === k} onclick={() => (scope = k)}>{l}</button>
+				{/each}
+			</div>
+			<div class="period join mb-2 w-full" role="group" aria-label="Group by">
+				{#each [['session', 'Sessions'], ['project', 'Projects']] as const as [k, l] (k)}
+					<button class="btn join-item btn-sm flex-1" aria-pressed={group === k} onclick={() => (group = k)}>{l}</button>
 				{/each}
 			</div>
 			<ul class="card-surface session-rows">
@@ -208,7 +218,9 @@
 							<div class="min-w-0 flex-1">
 								<div class="truncate text-sm font-medium">{r.label}</div>
 								<div class="truncate text-xs opacity-60">
-									{r.sessions > 1 ? `${r.sessions} ended sessions` : r.deckId ? 'open in deck' : 'ended'}
+									{group === 'project'
+										? `${r.sessions} session${r.sessions === 1 ? '' : 's'}`
+										: r.sessions > 1 ? `${r.sessions} ended sessions` : r.deckId ? 'open in deck' : 'ended'}
 								</div>
 								<div class="bar"><i style="width: {Math.max(2, (r.cost / topCost) * 100)}%"></i></div>
 							</div>
@@ -228,7 +240,7 @@
 				</button>
 			{/if}
 			<p class="mt-2 px-1 text-xs opacity-60">
-				% is estimated from each session's share of the period's cost; the plan reports only the total.
+				% is estimated from each {group === 'project' ? 'project' : 'session'}'s share of the period's cost; the plan reports only the total.
 			</p>
 		</section>
 
