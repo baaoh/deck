@@ -48,6 +48,15 @@ function liveOverseer(): string | undefined {
 	return id && getStoredSession(id) ? id : undefined;
 }
 
+// Which run events wake the overseer. A setup that lands finished runs some
+// other way only wants the overseer for runs that are stuck, so DECK_OVERSEER_EVENTS
+// (a comma list of blocked,error,done) narrows what wakes it. Unset = every event.
+function wakesOverseer(event: OverseerEvent): boolean {
+	const cfg = process.env.DECK_OVERSEER_EVENTS;
+	if (cfg === undefined) return true;
+	return cfg.split(',').map((s) => s.trim()).includes(event);
+}
+
 function phaseDigest(run: WorkflowRun): unknown {
 	const id = lastVisit(run)?.sessionId;
 	const session = id ? getStoredSession(id) : undefined;
@@ -89,7 +98,7 @@ function flush(keep = false): void {
 // Queue a note for the overseer and deliver it when it is free. A no-op when no
 // overseer is running.
 export function noteOverseer(run: WorkflowRun, event: OverseerEvent, detail?: string): void {
-	if (!liveOverseer()) return;
+	if (!liveOverseer() || !wakesOverseer(event)) return;
 	queue.push(noteText(run, event, detail));
 	flush();
 }

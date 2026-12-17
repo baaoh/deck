@@ -83,6 +83,18 @@ describe('the overseer', () => {
 		expect(fake.sent[0].text).toContain('done at implement');
 	});
 
+	it('DECK_OVERSEER_EVENTS narrows which events wake it, dropping the rest', () => {
+		fake.overseerId = 'o1';
+		fake.sessions.set('o1', session('o1'));
+		vi.stubEnv('DECK_OVERSEER_EVENTS', 'blocked,error');
+		noteOverseer(run(), 'done');
+		expect(fake.sent).toEqual([]);
+		noteOverseer(run(), 'blocked');
+		expect(fake.sent).toHaveLength(1);
+		expect(fake.sent[0].text).toContain('blocked at implement');
+		vi.unstubAllEnvs();
+	});
+
 	it('leads with skipped tests', () => {
 		fake.overseerId = 'o1';
 		fake.sessions.set('o1', session('o1'));
