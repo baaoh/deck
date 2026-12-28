@@ -33,7 +33,9 @@ Hunt for real problems. Tag each finding with a severity:
 - **high** - logic bugs, broken or unhandled error paths, race conditions,
   broken API/contract changes, resource leaks.
 - **medium** - missing or inadequate tests for the new behaviour, edge cases not
-  handled, misleading names, unclear failure modes.
+  handled, misleading names, unclear failure modes; new or changed parsing,
+  formatting, money, date or sorting logic with no property test, where a rule
+  clearly holds for every input.
 - **low** - minor robustness or readability issues.
 
 For each finding give the file and line, what's wrong, the concrete input or
